@@ -4,7 +4,7 @@ from typing import List
 
 from app.database import get_db
 from app.api.deps import get_current_user
-from app.models.existing_db import Department, Facility, Teacher, Subject, User
+from app.models.existing_db import Department, Facility, Teacher, Subject, User, SchoolConfiguration
 from app.schemas.school_data import (
     DepartmentCreate, Department as DepartmentSchema,
     FacilityCreate, Facility as FacilitySchema,
@@ -58,7 +58,7 @@ def read_teachers_detail(db: Session = Depends(get_db), current_user: User = Dep
     for teacher, user in results:
         data.append({
             "id": teacher.id,
-            "name": user.name,
+            "name": teacher.name or "교사 정보 없음",
             "teacher_number": teacher.teacher_number,
             "department_id": teacher.department_id,
             "max_hours_per_week": teacher.max_hours_per_week or 15
@@ -106,3 +106,55 @@ def update_subject_info(subject_id: int, info: SubjectDescUpdate, db: Session = 
     db.commit()
     db.refresh(subject)
     return subject
+
+@router.get("/info", response_model=dict)
+def read_school_info(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """
+    Get basic school info (name, grades, class counts) strictly from DB.
+    """
+    config = db.query(SchoolConfiguration).filter(SchoolConfiguration.user_id == current_user.id).first()
+    
+    if not config:
+        # Return defaults if no config found
+        return {
+            "school_name": "My School",
+            "total_grades": 3,
+            "grades": [] 
+        }
+
+    import json
+    parsed_grades = []
+    if config.class_counts:
+        try:
+            parsed_grades = json.loads(config.class_counts)
+        except:
+            pass
+            
+    return {
+        "school_name": config.school_name,
+        "total_grades": config.total_grades,
+        "grades": parsed_grades,
+        "days_per_week": config.days_per_week,
+        "periods_per_day": config.periods_per_day
+    }
+
+@router.get("/debug/dump-tables")
+def debug_dump_tables(db: Session = Depends(get_db)):
+    from sqlalchemy import text
+    try:
+        data = {}
+        # Users - to find ID of 'Test4'
+        result = db.execute(text("SELECT id, email FROM users")) # Removed username, it does not exist
+        data['users'] = [dict(row._mapping) for row in result]
+
+        # Subjects - to check user_id
+        result = db.execute(text("SELECT id, name, user_id FROM subjects"))
+        data['subjects'] = [dict(row._mapping) for row in result]
+        
+        # Lecture Groups (Sample)
+        result = db.execute(text("SELECT id, subject_id, grade, class_num FROM lecture_groups LIMIT 20"))
+        data['lecture_groups'] = [dict(row._mapping) for row in result]
+        
+        return data
+    except Exception as e:
+        return {"error": str(e)}

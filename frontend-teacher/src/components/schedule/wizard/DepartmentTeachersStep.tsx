@@ -31,7 +31,7 @@ export function DepartmentTeachersStep() {
     const [newDeptDefaultHours, setNewDeptDefaultHours] = useState(16);
 
     // 학년별 반 목록 생성 (TeacherTagInput에서 사용)
-    const availableClasses = schoolBasicInfo?.grades.flatMap(({ grade, classCount }) =>
+    const availableClasses = (schoolBasicInfo?.grades || []).flatMap(({ grade, classCount }) =>
         Array.from({ length: classCount }, (_, i) => `${grade}-${i + 1}`)
     ) || [];
 

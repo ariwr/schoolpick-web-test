@@ -55,30 +55,6 @@ export function ReviewAndGenerateStep() {
             // Card generation is a "Simulation" step initially.
             // I will keep the existing logic for unassignedCards (store call).
 
-            // 3. Persist Cards to Backend (Lecture Groups)
-            console.log("Saving Lecture Groups...");
-            const scheduleStore = useScheduleStore.getState();
-
-            // Ensure we have an active schedule
-            let scheduleId = scheduleStore.activeScheduleId;
-            if (!scheduleId) {
-                const fetchedId = await scheduleStore.fetchActiveSchedule();
-                if (fetchedId) scheduleId = fetchedId;
-            }
-
-            // Get the cards we just generated
-            const cards = scheduleStore.unassignedCards;
-
-            if (scheduleId && cards.length > 0) {
-                const success = await scheduleStore.createLectureGroupsBatch(cards);
-                if (!success) {
-                    console.error("Partial failure in group creation");
-                    // We continue anyway, or alert?
-                }
-            } else {
-                console.warn("No schedule ID or no cards to save");
-            }
-
             // 3. Mark Wizard Completed
             completeWizard();
 
@@ -90,7 +66,7 @@ export function ReviewAndGenerateStep() {
         }
     };
 
-    const totalClasses = schoolBasicInfo?.grades.reduce((sum, g) => sum + g.classCount, 0) || 0;
+    const totalClasses = (schoolBasicInfo?.grades || []).reduce((sum, g) => sum + g.classCount, 0);
     const totalTeachers = departments.reduce((sum, d) => sum + d.teachers.length, 0);
     const totalSubjects = subjects.length;
     const totalTimeOffs = teacherTimeOffs.reduce((sum, t) => sum + t.slots.length, 0);
@@ -111,7 +87,7 @@ export function ReviewAndGenerateStep() {
                     <CardContent className="space-y-2">
                         <div className="flex justify-between">
                             <span className="text-gray-600">전체 학년:</span>
-                            <span className="font-medium">{schoolBasicInfo?.grades.length || 0}개</span>
+                            <span className="font-medium">{(schoolBasicInfo?.grades || []).length}개</span>
                         </div>
                         <div className="flex justify-between">
                             <span className="text-gray-600">전체 반:</span>
@@ -119,9 +95,9 @@ export function ReviewAndGenerateStep() {
                         </div>
                         <div className="flex justify-between">
                             <span className="text-gray-600">특별실:</span>
-                            <span className="font-medium">{schoolBasicInfo?.facilities.length || 0}개</span>
+                            <span className="font-medium">{(schoolBasicInfo?.facilities || []).length}개</span>
                         </div>
-                        {schoolBasicInfo?.facilities && schoolBasicInfo.facilities.length > 0 && (
+                        {schoolBasicInfo?.facilities && (schoolBasicInfo.facilities || []).length > 0 && (
                             <div className="text-sm text-gray-500 mt-2">
                                 {schoolBasicInfo.facilities.join(', ')}
                             </div>

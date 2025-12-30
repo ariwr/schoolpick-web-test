@@ -240,6 +240,7 @@ class SchoolConfiguration(Base):
     periods_per_day = Column(Integer, default=7)
     days_per_week = Column(Integer, default=5)
     lunch_period = Column(Integer)
+    class_counts = Column(Text) # JSON String: [{"grade": 1, "classCount": 4}, ...]
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     

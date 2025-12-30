@@ -4,7 +4,8 @@ from app.database import get_db
 from app.api.deps import get_current_user
 from app.models.existing_db import (
     User, SchoolConfiguration, Department, Subject, 
-    TeacherTimeOff, BlockGroupDefinition, Teacher, Facility
+    TeacherTimeOff, BlockGroupDefinition, Teacher, Facility,
+    ScheduleMetadata, LectureGroup, LectureBlock # Added imports
 )
 from app.schemas.wizard import WizardSaveAllRequest, WizardDataResponse, SchoolConfigurationResponse, TeacherTimeOffResponse, BlockGroupDefinitionResponse
 from app.api.utils import validate_wizard_data, get_user_records
@@ -39,7 +40,21 @@ def save_wizard_data(
         # Note: We delete children first if needed, but CASCADE handles it usually.
         # However, for 'departments', 'subjects', we want to REPLACE them.
         
+        # 2. Clear existing USER-specific data
+        
+        # Preserve School Name (if missing in payload)
+        existing_config = db.query(SchoolConfiguration).filter(SchoolConfiguration.user_id == user_id).first()
+        fallback_school_name = existing_config.school_name if existing_config else "My School"
+        
         # Delete existing config
+        if existing_config: # Optimized check
+            db.delete(existing_config) # OR db.query...delete()
+        # db.query(SchoolConfiguration).filter(SchoolConfiguration.user_id == user_id).delete() # Replaced by above logic or keeping it simple
+        # To be safe and consistent with previous style:
+        # db.query(SchoolConfiguration).filter(SchoolConfiguration.user_id == user_id).delete() 
+        # But I need to allow delete even if I fetched it.
+        # Actually, query.delete() is bulk. 'existing_config' object might be detached.
+        # I'll stick to query delete.
         db.query(SchoolConfiguration).filter(SchoolConfiguration.user_id == user_id).delete()
         
         # Delete existing TimeOffs
@@ -47,6 +62,28 @@ def save_wizard_data(
         
         # Delete existing BlockGroups
         db.query(BlockGroupDefinition).filter(BlockGroupDefinition.user_id == user_id).delete()
+
+        # Explicitly delete LectureGroups and Blocks to ensure clean slate
+        # (This handles the case where Cascade on Subject might miss or leave orphans)
+        # Fix: Also delete groups linked to the user's teachers to prevent teachers table FK violation
+        # 1. Find teacher IDs owned by this user
+        user_teacher_ids = db.query(Teacher.id).filter(Teacher.owner_id == user_id).all()
+        user_teacher_ids = [t[0] for t in user_teacher_ids]
+
+        if user_teacher_ids:
+            # Delete blocks linked to these groups first
+            db.query(LectureBlock).filter(
+                LectureBlock.group_id.in_(
+                    db.query(LectureGroup.id).filter(LectureGroup.teacher_id.in_(user_teacher_ids))
+                )
+            ).delete(synchronize_session=False)
+
+            # Delete the groups themselves
+            db.query(LectureGroup).filter(LectureGroup.teacher_id.in_(user_teacher_ids)).delete(synchronize_session=False)
+        
+        # Fallback: Delete any remaining groups marked with user_id
+        db.query(LectureBlock).filter(LectureBlock.group.has(user_id=user_id)).delete(synchronize_session=False) 
+        db.query(LectureGroup).filter(LectureGroup.user_id == user_id).delete(synchronize_session=False)
         
         # Departments & Subjects: 
         # CAUTION: If we delete departments, we cascade delete subjects?
@@ -55,6 +92,12 @@ def save_wizard_data(
         # But if user has generated a schedule, this is dangerous.
         # For now, we assume "Save All" is a Reset/Overwrite operation.
         
+        # Delete existing Teachers to:
+        # 1. Resolve FK constraint on Departments (Teachers -> Departments)
+        # 2. Prevent duplicate teachers (since we add new ones below)
+        # 3. Allow fresh start for this configuration
+        db.query(Teacher).filter(Teacher.owner_id == user_id).delete()
+
         # Delete Departments (this should cascade to Subjects if configured)
         # If not cascaded, we delete subjects first.
         db.query(Subject).filter(Subject.user_id == user_id).delete()
@@ -68,11 +111,27 @@ def save_wizard_data(
         # 3. Create New Data
         
         # School Config
+    # School Config
         if data.school_config:
+            logger.info(f"Received school_config: {data.school_config}")
             config_dict = data.school_config.model_dump()
-            facilities_list = config_dict.pop('facilities', []) # Remove incompatible field
             
-            new_config = SchoolConfiguration(**config_dict, user_id=user_id)
+            # Remove incompatible fields
+            facilities_list = config_dict.pop('facilities', []) 
+            grades_list = config_dict.pop('grades', [])
+            
+            import json
+            class_counts_json = json.dumps(grades_list) if grades_list else None
+            
+            logger.info(f"Popped facilities: {facilities_list}")
+            logger.info(f"Final config_dict keys: {config_dict.keys()}")
+
+            # Fallback for school_name
+            final_school_name = config_dict.get('school_name') or fallback_school_name
+            # Update dict
+            config_dict['school_name'] = final_school_name
+
+            new_config = SchoolConfiguration(**config_dict, class_counts=class_counts_json, user_id=user_id)
             db.add(new_config)
             
         # Facilities from SchoolConfig
@@ -105,7 +164,7 @@ def save_wizard_data(
             dept_map[new_dept.name] = new_dept.id
             
         # Teachers
-        for t_data in data.teachers:
+        for idx, t_data in enumerate(data.teachers):
             dept_name = t_data.get("department_name") or t_data.get("subjectId") # Frontend might send subjectId as dept name or id
             # Note: Frontend Wizard Store stores 'subjectId' as department ID/Name relation?
             # Actually, Frontend uses 'departmentId' as 'subjectId' for teacher? 
@@ -119,16 +178,25 @@ def save_wizard_data(
             if not dept_id and t_data.get("subjectId"):
                  dept_id = dept_map.get(t_data.get("subjectId"))
 
+            # Minimal Teacher Creation Idea
+            # Auto-generate teacher_number (T001, T002...) to satisfy DB NOT NULL
+            t_num = f"T{idx+1:03d}"
+            
+            # Default Position
+            position = "교과"
+
             new_teacher = Teacher(
                 name=t_data.get("name"),
-                teacher_number=t_data.get("id") or "TEMP", # Wizard uses generic IDs, we might want to store them?
-                # or just generate new DB IDs.
+                teacher_number=t_num,
                 owner_id=user_id,
                 department_id=dept_id,
                 max_hours_per_week=t_data.get("maxHoursPerWeek", 15),
                 is_homeroom_teacher=bool(t_data.get("homeroomClass")),
-                is_department_head=t_data.get("isDepartmentHead", False)
-                # Add other fields: position, etc.
+                position=position,
+                
+                # Ignored Fields (Auto-filled by defaults or Null):
+                # - hire_date, certification_number, phone, email
+                # - is_department_head (removed from code)
             )
             db.add(new_teacher)
         
@@ -141,14 +209,18 @@ def save_wizard_data(
             req_room_name = subj_data.get("requiredRoom")
             fac_id = facility_map.get(req_room_name)
 
+            # Minimal Subject Creation
             new_subj = Subject(
                 name=subj_data.get("name"),
-                credit_hours=subj_data.get("credit_hours"),
-                subject_type=subj_data.get("subject_type", "general"),
+                required_hours=subj_data.get("credit_hours", 2),
+                category=subj_data.get("subject_type", "general"),
                 department_id=dept_id,
-                required_facility_id=fac_id, # Added constraint
-                user_id=user_id
-                # Add other fields as needed
+                required_facility_id=fac_id, 
+                user_id=user_id,
+                target_grade=subj_data.get("target_grade") # Fixed: Include target_grade
+                
+                # Ignored Fields:
+                # - code (Nullable)
             )
             db.add(new_subj)
             
@@ -162,6 +234,116 @@ def save_wizard_data(
             new_bg = BlockGroupDefinition(**bg.model_dump(), user_id=user_id)
             db.add(new_bg)
             
+        # 5. Auto-Generate Schedule Intents (LectureGroups)
+        # Ensure Active Schedule
+        schedule = db.query(ScheduleMetadata).filter(ScheduleMetadata.is_active == True).first()
+        if not schedule:
+            schedule = ScheduleMetadata(version_name="Auto-Generated from Wizard", is_active=True)
+            db.add(schedule)
+            db.flush() # Get ID
+            
+        schedule_id = schedule.id
+        
+        # Parse Class Counts from request (grades_list)
+        class_counts = {}
+        if grades_list:
+            for g in grades_list:
+                class_counts[g['grade']] = g['classCount']
+        else:
+            # Fallback if empty (should not happen if Wizard used)
+            class_counts = {1: 3, 2: 3, 3: 3}
+
+        # Default Teacher (for initial assignment)
+        # We need to query the teacher we just added? 
+        # Since we haven't committed, we can't query by ID easily across session?
+        # Actually, we flush occasionally.
+        # Let's pick the first teacher object we created in the loop (if any).
+        # Or simple query after flush.
+        db.flush()
+        
+        default_teacher = db.query(Teacher).filter(Teacher.owner_id == user_id).first()
+        def_teacher_id = default_teacher.id if default_teacher else 1
+
+        # [Fix] Nuclear Cleanup: Delete ALL groups for this schedule
+        # This is the most reliable way to prevent duplicates, even if user_id links are broken.
+        # 1. Delete Blocks linked to this schedule
+        db.query(LectureBlock).filter(
+            LectureBlock.group_id.in_(
+                db.query(LectureGroup.id).filter(LectureGroup.schedule_id == schedule_id)
+            )
+        ).delete(synchronize_session=False)
+
+        # 2. Delete Groups linked to this schedule
+        db.query(LectureGroup).filter(LectureGroup.schedule_id == schedule_id).delete(synchronize_session=False)
+
+
+        # Clear existing groups for this schedule/user combination?
+        # Since we are resetting everything, we should clear old intents.
+        # But LectureGroup doesn't have user_id. It has `subject_id` (which links to Subject -> user_id).
+        # So we delete groups linked to OLD subjects?
+        # We already deleted OLD subjects (CASCADE should have deleted OLD groups!).
+        # So we just need to create NEW groups for NEW subjects.
+        
+        # Iterate NEW subjects.
+        # Since we added them to session, we can iterate them if we kept references?
+        # We didn't keep list of new_subj objects.
+        # Re-querying is tricky before commit found in some DB iso levels, but usually OK in same transaction.
+        # Let's query subjects by user_id.
+        
+        current_subjects = db.query(Subject).filter(Subject.user_id == user_id).all()
+        
+        # [Fix] Smart Teacher Assignment
+        # Build map: department_id -> list of teacher_ids
+        # We query teachers we just created (or existing ones if we didn't delete? No, we deleted them)
+        # We need to query teachers by owner_id since we just added them and flushed (or need to flush now)
+        db.flush() 
+        
+        all_teachers = db.query(Teacher).filter(Teacher.owner_id == user_id).all()
+        dept_teacher_map = {}
+        for t in all_teachers:
+            if t.department_id:
+                if t.department_id not in dept_teacher_map:
+                    dept_teacher_map[t.department_id] = []
+                dept_teacher_map[t.department_id].append(t.id)
+
+        # Round-robin trackers
+        dept_rr_index = {} # dept_id -> current index
+        
+        created_group_count = 0
+        for subj in current_subjects:
+            if not subj.target_grade:
+                continue
+                
+            grade = subj.target_grade
+            count = class_counts.get(grade, 0)
+            
+            for c_num in range(1, count + 1):
+                # [Fix] Teacher Load Balancing
+                # Select teacher per CLASS, not per SUBJECT
+                target_teacher_id = def_teacher_id
+                
+                if subj.department_id and subj.department_id in dept_teacher_map:
+                    teachers_list = dept_teacher_map[subj.department_id]
+                    if teachers_list:
+                        # Round Robin Selection (Subject-Global Index)
+                        idx = dept_rr_index.get(subj.department_id, 0)
+                        target_teacher_id = teachers_list[idx % len(teachers_list)]
+                        dept_rr_index[subj.department_id] = idx + 1
+                        
+                new_group = LectureGroup(
+                    schedule_id=schedule_id,
+                    subject_id=subj.id,
+                    teacher_id=target_teacher_id, # Evaluated Per Class
+                    grade=grade,
+                    class_num=c_num,
+                    total_credits=subj.required_hours,
+                    slicing_option="1+1..." # logic needed
+                )
+                db.add(new_group)
+                created_group_count += 1
+                
+        logger.info(f"Auto-generated {created_group_count} Lecture Groups for User {user_id}")
+
         db.commit()
         
         # 4. Return Data (Reload from DB to ensure correctness)
@@ -208,11 +390,17 @@ def get_all_wizard_data(
         }
         teacher_list.append(t_dict)
     
+    # Helper to clean SQLAlchemy objects for List[dict] fields
+    def clean_dict(obj):
+        d = obj.__dict__.copy()
+        d.pop('_sa_instance_state', None)
+        return d
+
     return WizardDataResponse(
         school_config=config,
-        departments=[d.__dict__ for d in departments], 
+        departments=[clean_dict(d) for d in departments], 
         teachers=teacher_list,
-        subjects=[s.__dict__ for s in subjects],
+        subjects=[clean_dict(s) for s in subjects],
         teacher_time_offs=time_offs,
         block_groups=block_groups
     )

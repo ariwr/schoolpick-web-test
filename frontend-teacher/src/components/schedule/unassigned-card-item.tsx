@@ -21,7 +21,14 @@ export default function UnassignedCardItem({ card, isOverlay }: UnassignedCardIt
         data: { type: "unassigned-card", card, subject },
     });
 
-    if (!subject) return null;
+    // Fallback if subject not found (e.g. API error or sync delay)
+    const displaySubject = subject || {
+        name: "과목 정보 없음",
+        color: "bg-gray-100 border-gray-200 text-gray-400",
+        category: "기타"
+    };
+
+    // if (!subject) return null; // Removed early return
 
     return (
         <div
@@ -30,7 +37,7 @@ export default function UnassignedCardItem({ card, isOverlay }: UnassignedCardIt
             {...(!isOverlay ? attributes : {})}
             className={cn(
                 "relative group p-3 rounded-lg border shadow-sm transition-all cursor-grab active:cursor-grabbing bg-white",
-                subject.color,
+                displaySubject.color,
                 isDragging ? "opacity-30" : "hover:shadow-md",
                 isOverlay ? "shadow-xl cursor-grabbing scale-105 opacity-100 z-50" : ""
             )}
@@ -47,7 +54,7 @@ export default function UnassignedCardItem({ card, isOverlay }: UnassignedCardIt
                         </span>
                     </div>
                     <div className="font-bold text-sm text-gray-900 truncate">
-                        {subject.name}
+                        {displaySubject.name}
                     </div>
                     {card.slicingOption && (
                         <div className="mt-1">

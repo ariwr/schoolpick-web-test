@@ -12,19 +12,28 @@ interface AssignedBlockProps {
     hasConflict?: boolean;
 }
 
-import { MOCK_TEACHERS } from "@/data/mock-data";
-
 export default function AssignedBlock({ block, hasConflict }: AssignedBlockProps) {
-    const { subjects, removeBlock } = useScheduleStore();
+    const { subjects, removeBlock, teachers } = useScheduleStore();
     const subject = subjects.find((s) => s.id === block.subjectId);
-    const teacher = MOCK_TEACHERS.find(t => t.id === block.teacherId);
+
+    // Fix: Match teacherId (string in store) with block.teacherId (string or number from DB)
+    const teacher = teachers.find(t => t.id == String(block.teacherId));
 
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: `block-${block.id}`,
         data: { type: "block", block, subject }, // Pass subject for overlay rendering
     });
 
-    if (!subject) return null;
+    // Fallback if subject missing (e.g. 401 error or sync delay)
+    const displaySubject = subject || {
+        id: 'unknown',
+        name: '과목정보없음',
+        color: 'bg-gray-200 border-gray-300',
+        category: 'unknown'
+    };
+
+    if (!block) return null; // Safety check
+
 
     return (
         <div
@@ -33,19 +42,19 @@ export default function AssignedBlock({ block, hasConflict }: AssignedBlockProps
             {...attributes}
             className={cn(
                 "relative group text-xs p-1.5 rounded border shadow-sm flex flex-col gap-0.5 justify-start cursor-grab active:cursor-grabbing",
-                subject.color,
+                displaySubject.color,
                 hasConflict ? "border-red-400 ring-1 ring-red-400" : "border-transparent",
                 isDragging ? "opacity-30" : "hover:shadow-md"
             )}
         >
-            {/* Teacher Name */}
+            {/* Subject Name (Title) */}
             <span className="font-bold text-gray-900 truncate">
-                {teacher?.name || "미배정"}
+                {displaySubject.name}
             </span>
 
-            {/* Subject and Block Tag */}
+            {/* Teacher Name (Subtitle) */}
             <div className="flex items-center gap-1 text-[10px] text-gray-600">
-                <span className="truncate">{subject.name}</span>
+                <span className="truncate">{teacher?.name || "미배정"}</span>
                 {block.blockGroup && (
                     <span className="font-mono bg-black/10 px-1 rounded text-[9px]">
                         {block.blockGroup}
@@ -54,7 +63,7 @@ export default function AssignedBlock({ block, hasConflict }: AssignedBlockProps
             </div>
 
             {/* Custom Popover for Creative Activities */}
-            {subject.category === '창체' && (
+            {displaySubject.category === '창체' && (
                 <div onPointerDown={(e) => e.stopPropagation()} className="mt-1">
                     <ChangChePopover block={block} />
                 </div>

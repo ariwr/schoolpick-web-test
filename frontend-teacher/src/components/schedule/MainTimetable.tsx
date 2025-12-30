@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { ViewMode, DayOfWeek, Period, ClassBlock, Teacher } from "@/types/schedule";
 import { useScheduleStore } from "@/store/schedule-store";
 import { cn } from "@/lib/utils";
@@ -28,16 +28,47 @@ const DAY_LABELS: Record<DayOfWeek, string> = {
 };
 
 export default function MainTimetable() {
-    const { blocks, conflicts, teachers, fetchSchoolData, fetchActiveSchedule } = useScheduleStore();
+    const { blocks, conflicts, teachers, fetchSchoolData, fetchActiveSchedule, schoolConfig } = useScheduleStore();
     const [viewMode, setViewMode] = useState<ViewMode>("CLASS");
     const [selectedDay, setSelectedDay] = useState<DayOfWeek>("MON");
     const [selectedCell, setSelectedCell] = useState<{ day: string, period: number, target: string } | null>(null);
-    const [drawerOpen, setDrawerOpen] = useState(true); // 🆕 기본적으로 열려있도록 변경
+    const [drawerOpen, setDrawerOpen] = useState(true);
+
+    // Generate Dynamic Class List
+    const classes = useState(() => {
+        // Initial state logic if needed, but we rely on useEffect/useMemo below usually
+        return MOCK_CLASSES;
+    })[0]; // We'll use useMemo instead of useState for derived state
+
+    // Compute classes with useMemo
+    const dynamicClasses = useMemo(() => {
+        if (!schoolConfig?.grades) return MOCK_CLASSES;
+        const list = [];
+        for (const g of schoolConfig.grades) {
+            for (let c = 1; c <= g.classCount; c++) {
+                list.push({ grade: g.grade, classNum: c });
+            }
+        }
+        return list.length > 0 ? list : MOCK_CLASSES;
+    }, [schoolConfig]);
+
+    const [hasAutoScheduled, setHasAutoScheduled] = useState(false);
 
     useEffect(() => {
-        fetchSchoolData();
-        fetchActiveSchedule(); // 🆕 페이지 로드 시 활성 스케줄 및 카드 불러오기
-    }, [fetchSchoolData, fetchActiveSchedule]);
+        const init = async () => {
+            await fetchSchoolData();
+            const scheduleId = await fetchActiveSchedule();
+
+            // Auto-Schedule Trigger
+            // If schedule is loaded (id exists) but blocks are empty, run auto-schedule once.
+            if (scheduleId && blocks.length === 0 && !hasAutoScheduled) {
+                console.log("⚡ Auto-Scheduling on Initial Load...");
+                await useScheduleStore.getState().autoScheduleUnassigned();
+                setHasAutoScheduled(true);
+            }
+        };
+        init();
+    }, [fetchSchoolData, fetchActiveSchedule]); // Removed blocks dependency to avoid loop, checking inside.
 
     function handleDayChange(delta: number) {
         const currentIndex = DAYS.indexOf(selectedDay);
@@ -47,7 +78,7 @@ export default function MainTimetable() {
 
     function renderRows() {
         if (viewMode === "CLASS") {
-            return MOCK_CLASSES.map((cls) => (
+            return dynamicClasses.map((cls) => (
                 <div key={`${cls.grade}-${cls.classNum}`} className="grid grid-cols-[120px_repeat(7,1fr)] hover:bg-gray-50 transition-colors">
                     {/* Row Header */}
                     <div className="sticky left-0 bg-white p-3 border-r border-gray-200 flex flex-col items-center justify-center font-bold text-gray-700 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">

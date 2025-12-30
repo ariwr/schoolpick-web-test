@@ -129,7 +129,7 @@ export const useWizardStore = create<WizardState>()(
                 const state = get();
                 const { schoolBasicInfo, subjects } = state;
 
-                if (!schoolBasicInfo) return;
+                if (!schoolBasicInfo || !schoolBasicInfo.grades) return;
 
                 const cards: UnassignedCard[] = [];
 
@@ -191,6 +191,7 @@ export const useWizardStore = create<WizardState>()(
 
             saveToBackend: async () => {
                 const state = get();
+                if (!state.schoolBasicInfo) return;
 
                 // Flatten Subjects (SubjectInfo -> Backend Subject rows)
                 const flattenedSubjects = state.subjects.flatMap(s =>
@@ -219,7 +220,8 @@ export const useWizardStore = create<WizardState>()(
                         periods_per_day: state.schoolBasicInfo.periodsPerDay,
                         days_per_week: state.schoolBasicInfo.daysPerWeek,
                         lunch_period: state.schoolBasicInfo.lunchPeriod,
-                        facilities: state.schoolBasicInfo.facilities
+                        facilities: state.schoolBasicInfo.facilities,
+                        grades: state.schoolBasicInfo.grades || [], // Send class counts per grade
                     },
                     departments: state.departments.map(d => ({ name: d.name })),
                     teachers: flattenedTeachers,

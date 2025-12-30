@@ -1,0 +1,25 @@
+=== Database Inspection ===
+Target User: ID 56, Email: scheduler_test@test.com
+School Config Found: Scheduler School
+  - Class Counts (Raw): None
+  - JSON Parse Failed
+
+Subjects (10 total):
+  - [1285] ValSubject: Target Grade=None, Credits=2
+  - [1286] ValSubject: Target Grade=None, Credits=2
+  - [1287] Math: Target Grade=None, Credits=2
+  - [1288] English: Target Grade=None, Credits=2
+  - [1289] Math: Target Grade=None, Credits=2
+  - [1290] English: Target Grade=None, Credits=2
+  - [1298] 국어1: Target Grade=None, Credits=4
+  - [1299] 국어1: Target Grade=None, Credits=2
+  - [1300] 국어2: Target Grade=None, Credits=4
+  - [1301] 국어2: Target Grade=None, Credits=2
+  => Summary: 10 subjects have NULL target_grade.
+
+Lecture Groups (Total 6):
+  - Group 5: Grade 1-None, Subject 1287
+  - Group 6: Grade 1-1, Subject 1288
+  - Group 7: Grade 2-None, Subject 1287
+  - Group 8: Grade 1-None, Subject 1289
+  - Group 9: Grade 1-1, Subject 1290

@@ -7,6 +7,8 @@ from app.models.existing_db import (
 )
 import random
 
+import time
+
 class AutoScheduler:
     def __init__(self, db: Session, schedule_id: int, user_id: int):
         self.db = db
@@ -19,13 +21,31 @@ class AutoScheduler:
         self.class_busy: Set[Tuple[int, int, str, int]] = set() # (grade, class_num, day, period)
         self.room_busy: Set[Tuple[int, str, int]] = set() # (room_id, day, period)
         
+        # [New] Track Subject Daily Usage per Class: (grade, class_num, day, subject_id) -> Set[periods]
+        from collections import defaultdict
+        self.subject_daily_usage: Dict[Tuple[int, int, str, int], Set[int]] = defaultdict(set)
+        
         self.valid_days = ["MON", "TUE", "WED", "THU", "FRI"]
         self.valid_periods = list(range(1, 8)) # Default 1-7
         
         self.created_blocks: List[LectureBlock] = []
+        self.time_limit = 5.0 # Seconds
+        self.start_time = 0.0
 
     def schedule(self) -> List[LectureBlock]:
         # 1. Initialize State
+        self.start_time = time.time()
+        
+        # [Fix] Idempotency: Clear existing non-fixed blocks for this schedule
+        # This prevents "Double-Scheduling" artifacts if the scheduler runs multiple times
+        self.db.query(LectureBlock).filter(
+            LectureBlock.is_fixed == False,
+            LectureBlock.group_id.in_(
+                self.db.query(LectureGroup.id).filter(LectureGroup.schedule_id == self.schedule_id)
+            )
+        ).delete(synchronize_session=False)
+        self.db.commit() # Commit deletion immediately
+
         self._load_configuration()
         self._load_existing_state()
         
@@ -43,15 +63,29 @@ class AutoScheduler:
                 for _ in range(needed):
                     tasks.append(g)
         
-        # Sort tasks? (Heuristic: Most constrained first could be better, but simple sort by teacher constraint might suffice)
-        # Random shuffle sometimes helps avoid bad patterns in simple greedy
-        # tasks.sort(key=lambda g: g.teacher_id) 
+        # Sort tasks by constraints (Heuristic: Most Constrained First)
+        # Groups with fewer remaining possible slots should be scheduled first?
+        # Or simpler: Schedule Teacher with most hours first (Teacher Heavy).
+        # We can sort by teacher's total load (descending).
+        
+        # Calculate teacher loads
+        teacher_load = {}
+        for g in tasks:
+            teacher_load[g.teacher_id] = teacher_load.get(g.teacher_id, 0) + 1
+            
+        # Sort key: 
+        # 1. Teacher Load (Desc)
+        # 2. Random (to break symmetry)
+        random.shuffle(tasks) 
+        tasks.sort(key=lambda g: teacher_load.get(g.teacher_id, 0), reverse=True) 
         
         # 3. Solve
-        success = self._backtrack(tasks, 0)
-        
-        if not success:
-            raise Exception("Could not find a valid schedule for all blocks.")
+        try:
+            success = self._backtrack(tasks, 0)
+            if not success:
+                 print("Warning: Could not find strict full schedule, returning partial.")
+        except TimeoutError:
+            print(f"Time limit ({self.time_limit}s) reached. Returning partial schedule.")
             
         return self.created_blocks
 
@@ -82,6 +116,9 @@ class AutoScheduler:
         
         if room_id:
             self.room_busy.add((room_id, day, period))
+            
+        if group.class_num:
+            self.subject_daily_usage[(group.grade, group.class_num, day, group.subject_id)].add(period)
 
     def _unmark_busy(self, group: LectureGroup, day: str, period: int, room_id: Optional[int]):
         self.teacher_busy.discard((group.teacher_id, day, period))
@@ -90,6 +127,13 @@ class AutoScheduler:
         
         if room_id:
             self.room_busy.discard((room_id, day, period))
+
+        if group.class_num:
+            key = (group.grade, group.class_num, day, group.subject_id)
+            if key in self.subject_daily_usage:
+                self.subject_daily_usage[key].discard(period)
+                if not self.subject_daily_usage[key]:
+                    del self.subject_daily_usage[key]
 
     def _is_valid(self, group: LectureGroup, day: str, period: int, room_id: Optional[int]) -> bool:
         # Teacher check (TimeOff + Collision)
@@ -105,26 +149,37 @@ class AutoScheduler:
         if room_id:
             if (room_id, day, period) in self.room_busy:
                 return False
+
+        # Subject Continuity Check
+        # If this subject is already scheduled on this day for this class,
+        # the new period MUST be adjacent to existing periods.
+        if group.class_num:
+            existing_periods = self.subject_daily_usage.get((group.grade, group.class_num, day, group.subject_id))
+            if existing_periods:
+                # Check adjacent (period +/- 1) to ANY existing period
+                # Strict: Must extend the block.
+                # Since we build incrementally, 'adjacent to at least one' ensures connectivity
+                # IF we assume no gaps existed before.
+                is_adjacent = any(abs(period - ep) == 1 for ep in existing_periods)
+                if not is_adjacent:
+                    return False
         
         return True
 
     def _backtrack(self, tasks: List[LectureGroup], index: int) -> bool:
+        if time.time() - self.start_time > self.time_limit:
+            raise TimeoutError("Time limit exceeded")
+            
         if index >= len(tasks):
             return True
             
         group = tasks[index]
         
         # Try all slots
-        # Optimization: Shuffle slots or pick intelligently
         slots = [(d, p) for d in self.valid_days for p in self.valid_periods]
-        # random.shuffle(slots) # Randomness helps if stuck
+        random.shuffle(slots) # Randomness helps avoid getting stuck in same bad branch
         
         # Filter for "required room"
-        # Since LectureGroup itself doesn't typically carry room_id directly in our simplified schema unless mapped?
-        # Ah, Subject has required_facility_id!
-        # And LectureBlock has room_id.
-        # We need to assign room_id if subject requires it.
-        
         required_room_id = group.subject.required_facility_id if group.subject else None
                 
         for day, period in slots:

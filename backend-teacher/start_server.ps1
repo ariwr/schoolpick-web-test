@@ -1,3 +1,4 @@
+
 # 서버 시작 스크립트 (가상환경 자동 활성화 및 서버 시작)
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -41,9 +42,12 @@ if (Test-Path $venvPath) {
     # 서버 시작 (가상환경의 python 사용)
     & .\venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 } else {
-    Write-Host "❌ 가상환경을 찾을 수 없습니다!" -ForegroundColor Red
-    Write-Host "다음 명령어로 가상환경을 생성하세요:" -ForegroundColor Yellow
-    Write-Host "  python -m venv venv" -ForegroundColor White
-    Write-Host ""
-    exit 1
+    Write-Host "⚠️  가상환경을 찾을 수 없습니다. 새로 생성합니다..." -ForegroundColor Yellow
+    python -m venv venv
+    Write-Host "✅ 가상환경 생성 완료!" -ForegroundColor Green
+    
+    # 생성 후 다시 스크립트 재실행
+    Write-Host "🔄 스크립트를 재시작합니다..." -ForegroundColor Cyan
+    & ".\start_server.ps1"
+    exit
 }

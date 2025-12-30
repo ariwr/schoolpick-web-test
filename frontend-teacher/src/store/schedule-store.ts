@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { api } from '@/lib/api';
 import { ClassBlock, Conflict, DayOfWeek, Period, Subject, Teacher, UnassignedCard } from '../types/schedule';
 import { MOCK_TEACHERS } from "@/data/mock-data";
 
@@ -9,6 +10,11 @@ interface ScheduleState {
     conflicts: Conflict[];
     unassignedCards: UnassignedCard[]; // 미배정 카드 리스트
     activeScheduleId?: number; // Active Backend Schedule ID
+    schoolConfig?: {
+        schoolName: string;
+        totalGrades: number;
+        grades: { grade: number; classCount: number }[];
+    };
 
     // Actions
     addSubject: (subject: Subject) => void;
@@ -48,6 +54,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
     blocks: [],
     conflicts: [],
     unassignedCards: [], // 미배정 카드 초기 상태
+    schoolConfig: undefined,
 
     addSubject: (subject) => set((state) => ({ subjects: [...state.subjects, subject] })),
     removeSubject: (id) => set((state) => ({ subjects: state.subjects.filter(s => s.id !== id) })),
@@ -55,83 +62,58 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
 
     fetchSchoolData: async () => {
         try {
-            console.log("Fetching school data from:", API_BASE);
-            const [teachersRes, subjectsRes] = await Promise.all([
-                fetch(`${API_BASE}/api/school-data/teachers-detail`),
-                fetch(`${API_BASE}/api/school-data/subjects-detail`)
+            console.log("Fetching school data...");
+            const [teachersData, subjectsData, schoolInfo] = await Promise.all([
+                api.get<any[]>('/api/school-data/teachers-detail'),
+                api.get<any[]>('/api/school-data/subjects-detail'),
+                api.get<any>('/api/school-data/info')
             ]);
 
-            if (teachersRes.ok && subjectsRes.ok) {
-                const teachersData = await teachersRes.json();
-                const subjectsData = await subjectsRes.json();
-
-                // Transform API data to Frontend format if needed
-                // Backend TeacherResponse: {id, teacher_number, name, department_id, max_hours_per_week}
-                // Frontend Teacher: {id, name, subjectId, homeroomClass, maxHoursPerWeek}
-
-                // We need to map backend Subject ID to frontend Subject ID logic or just use ID.
-                // Assuming backend IDs are integers, frontend uses strings mostly in mocks but string|number is fine if consistent.
-
-                const mappedTeachers: Teacher[] = teachersData.map((t: any) => ({
-                    id: t.id.toString(),
-                    name: t.name,
-                    subjectId: t.department_id ? `dept-${t.department_id}` : 'unknown', // Map department to subjectGroup?
-                    // Frontend 'subjectId' in Teacher meant "Major Subject". Backends 'department_id' is similar.
-                    maxHoursPerWeek: t.max_hours_per_week,
-                    homeroomClass: undefined // Not yet in backend API, maybe add later?
-                }));
-
-                const mappedSubjects: Subject[] = subjectsData.map((s: any) => ({
-                    id: s.id.toString(),
-                    name: s.name,
-                    category: s.category || '기타',
-                    requiredHours: s.required_hours,
-                    color: 'bg-white border-gray-200' // Default color, maybe map category to color
-                }));
-
-                // If API returns empty (no data seeded), fallback to Mock?
-                if (mappedTeachers.length === 0) {
-                    console.warn("API returned no teachers, using mock data fallback.");
-                    set({ teachers: MOCK_TEACHERS });
-                } else {
-                    set({ teachers: mappedTeachers });
-                }
-
-                if (mappedSubjects.length > 0) {
-                    set({ subjects: mappedSubjects });
-                } else {
-                    // Fallback subjects
-                    set({
-                        subjects: [
-                            { id: 'sub-1', name: '국어', category: '국어', requiredHours: 4, color: 'bg-red-100 hover:bg-red-200 border-red-300' },
-                            { id: 'sub-2', name: '수학', category: '수학', requiredHours: 4, color: 'bg-blue-100 hover:bg-blue-200 border-blue-300' }
-                        ]
-                    });
-                }
-
-
-            } else {
-                console.error("Failed to fetch data", teachersRes.status, subjectsRes.status);
-                // Fallback to Mocks on API Error (500 etc)
-                console.warn("⚠️ Backend error - using mock data for frontend testing.");
-                set({ teachers: MOCK_TEACHERS });
+            // Set School Config
+            if (schoolInfo) {
                 set({
-                    subjects: [
-                        { id: 'sub-1', name: '국어', category: '국어', requiredHours: 4, color: 'bg-red-100 hover:bg-red-200 border-red-300' },
-                        { id: 'sub-2', name: '수학', category: '수학', requiredHours: 4, color: 'bg-blue-100 hover:bg-blue-200 border-blue-300' }
-                    ]
+                    schoolConfig: {
+                        schoolName: schoolInfo.school_name,
+                        totalGrades: schoolInfo.total_grades,
+                        grades: schoolInfo.grades || []
+                    }
                 });
             }
+
+            // Transform API data to Frontend format if needed
+            const mappedTeachers: Teacher[] = teachersData.map((t: any) => ({
+                id: t.id.toString(),
+                name: t.name,
+                subjectId: t.department_id ? `dept-${t.department_id}` : 'unknown',
+                maxHoursPerWeek: t.max_hours_per_week,
+                homeroomClass: undefined
+            }));
+
+            const mappedSubjects: Subject[] = subjectsData.map((s: any) => ({
+                id: s.id.toString(),
+                name: s.name,
+                category: s.category || '기타',
+                requiredHours: s.required_hours,
+                color: 'bg-white border-gray-200'
+            }));
+
+            if (mappedTeachers.length === 0) {
+                console.warn("API returned no teachers.");
+                set({ teachers: [] });
+            } else {
+                set({ teachers: mappedTeachers });
+            }
+
+            if (mappedSubjects.length > 0) {
+                set({ subjects: mappedSubjects });
+            } else {
+                console.warn("API returned no subjects.");
+                set({ subjects: [] });
+            }
         } catch (e) {
-            console.warn("⚠️ Backend not available - using mock data for frontend testing:", e);
-            // Fallback to Mocks on Network Error
-            set({ teachers: MOCK_TEACHERS });
-            set({
-                subjects: [
-                    { id: 'sub-1', name: '국어', category: '국어', requiredHours: 4, color: 'bg-red-100 hover:bg-red-200 border-red-300' },
-                    { id: 'sub-2', name: '수학', category: '수학', requiredHours: 4, color: 'bg-blue-100 hover:bg-blue-200 border-blue-300' }
-                ]
-            });
+            console.error("Failed to fetch school data:", e);
+            // Do NOT fallback to mocks, show empty state instead to indicate connection issue
+            set({ teachers: [], subjects: [] });
         }
     },
 
@@ -239,126 +221,92 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
 
     fetchActiveSchedule: async () => {
         try {
-            const res = await fetch(`${API_BASE}/api/schedule/active`);
-            if (res.ok) {
-                const data = await res.json();
-                set({ activeScheduleId: data.id });
-                console.log("Active Schedule Loaded:", data.id, data.name);
-
-                // 🆕 Load actual schedule data after getting ID
-                await get().fetchScheduleState(data.id);
-                return data.id;
-            } else if (res.status === 404) {
-                // 없다면 하나 자동 생성 (편의상)
-                console.warn("No active schedule found. Creating default...");
-                const createRes = await fetch(`${API_BASE}/api/schedule/metadata`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: '2025-1학기 기본',
-                        semester: '2025-1',
-                        is_active: true
-                    })
+            const data = await api.get<any>('/api/schedule/active');
+            set({ activeScheduleId: data.id });
+            console.log("Active Schedule Loaded:", data.id, data.name);
+            await get().fetchScheduleState(data.id);
+            return data.id;
+        } catch (e: any) {
+            // 404 handled by api wrapper throwing? Need to check.
+            // Usually api wrapper throws. We catch.
+            console.warn("No active schedule found. Creating default...");
+            try {
+                const newData = await api.post<any>('/api/schedule/metadata', {
+                    name: '2025-1학기 기본',
+                    semester: '2025-1',
+                    is_active: true
                 });
-                if (createRes.ok) {
-                    const newData = await createRes.json();
-                    set({ activeScheduleId: newData.id });
-                    // Newly created, so empty state is correct
-                    return newData.id;
-                }
+                set({ activeScheduleId: newData.id });
+                return newData.id;
+            } catch (createErr) {
+                console.error("Failed to create default schedule:", createErr);
             }
-        } catch (e) {
-            console.error("Failed to fetch schedule:", e);
         }
         return null;
     },
 
     fetchScheduleState: async (scheduleId: number) => {
         try {
-            const [groupsRes, blocksRes] = await Promise.all([
-                fetch(`${API_BASE}/api/schedule/groups?schedule_id=${scheduleId}`),
-                fetch(`${API_BASE}/api/schedule/blocks?schedule_id=${scheduleId}`)
+            const [groups, blocks] = await Promise.all([
+                api.get<any[]>(`/api/schedule/groups?schedule_id=${scheduleId}`),
+                api.get<any[]>(`/api/schedule/blocks?schedule_id=${scheduleId}`)
             ]);
 
-            if (groupsRes.ok && blocksRes.ok) {
-                const groups = await groupsRes.json();
-                const blocks = await blocksRes.json();
+            // 1. Map Blocks
+            const mappedBlocks: ClassBlock[] = blocks.map((b: any) => ({
+                id: b.id.toString(),
+                subjectId: 'unknown',
+                day: b.day,
+                period: b.period,
+                grade: 0,
+                classNum: 0,
+                groupId: b.group_id
+            }));
 
-                // 1. Map Blocks
-                const mappedBlocks: ClassBlock[] = blocks.map((b: any) => ({
-                    id: b.id.toString(), // Backend ID is int, Frontend uses string
-                    subjectId: 'unknown', // Need to resolve from group? -> Optimally Backend Block should imply Subject, but we need Group info for that.
-                    // Wait, Block only has group_id. We need detailed info.
-                    // We can map from groups.
-                    day: b.day,
-                    period: b.period,
-                    grade: 0,   // Resolve later
-                    classNum: 0, // Resolve later
-                    groupId: b.group_id
-                }));
+            // 2. Map Groups (Unassigned + Context for Blocks)
+            const mappedUnassigned: UnassignedCard[] = [];
+            const groupMap = new Map<number, any>();
 
-                // 2. Map Groups (Unassigned + Context for Blocks)
-                const mappedUnassigned: UnassignedCard[] = [];
-                const groupMap = new Map<number, any>();
+            groups.forEach((g: any) => {
+                groupMap.set(g.id, g);
 
-                groups.forEach((g: any) => {
-                    groupMap.set(g.id, g);
+                const assignedCount = blocks.filter((b: any) => b.group_id === g.id).length;
+                const remaining = g.total_credits - assignedCount;
 
-                    // Check if this group is fully assigned or not?
-                    // "UnassignedCards" are technically "LectureGroups that need blocks".
-                    // If total_credits > assigned_blocks_count, it appears in Unassigned.
-                    // Complex logic: We need to count assigned blocks per group.
+                if (remaining > 0) {
+                    mappedUnassigned.push({
+                        id: `group-${g.id}-rem`, // Virtual ID
+                        groupId: g.id,
+                        subjectId: g.subject_id.toString(),
+                        credits: remaining,
+                        grade: g.grade,
+                        classNum: g.class_num,
+                        slicingOption: g.slicing_option as any
+                    });
+                }
+            });
 
-                    const assignedCount = blocks.filter((b: any) => b.group_id === g.id).length;
-                    const remaining = g.total_credits - assignedCount;
+            // 3. Hydrate Blocks with Group Info
+            const hydratedBlocks = mappedBlocks.map(b => {
+                const g = groupMap.get(b.groupId!);
+                if (g) {
+                    return {
+                        ...b,
+                        subjectId: g.subject_id.toString(),
+                        teacherId: g.teacher_id.toString(), // Fix: Populate teacherId from Group
+                        grade: g.grade,
+                        classNum: g.class_num,
+                    };
+                }
+                return b;
+            });
 
-                    if (remaining > 0) {
-                        // Create a card for the remaining hours? 
-                        // Or usually 1 card = 1 group in simple drag mode?
-                        // If slicing is 2+2, we might have multiple cards?
-                        // For simplicity: If group exists, and has remaining credits, show as Unassigned Card.
-                        // Ideally, we need ID for the Card. Using `group-${g.id}` might be distinct from `UnassignedCard.id`.
-                        // Let's assume 1 Group = 1 Card in 'Unassigned' list until fully placed?
-                        // Actually, if I place 1 block of a 4 credit class, 3 are left.
-                        // The store logic usually treats "UnassignedCard" as a distinct entity that *becomes* a block.
-                        // But here, we are reconstructing state.
-
-                        // Let's create `remaining` number of 1-credit cards? Or one 2-credit card?
-                        // Simplest: Create one card representing the group with `credits` = remaining.
-
-                        mappedUnassigned.push({
-                            id: `group-${g.id}-rem`, // Virtual ID
-                            groupId: g.id,
-                            subjectId: g.subject_id.toString(), // or map to 'sub-1' if needed
-                            credits: remaining,
-                            grade: g.grade,
-                            classNum: g.class_num,
-                            slicingOption: g.slicing_option as any
-                        });
-                    }
-                });
-
-                // 3. Hydrate Blocks with Group Info
-                const hydratedBlocks = mappedBlocks.map(b => {
-                    const g = groupMap.get(b.groupId!);
-                    if (g) {
-                        return {
-                            ...b,
-                            subjectId: g.subject_id.toString(),
-                            grade: g.grade,
-                            classNum: g.class_num,
-                        };
-                    }
-                    return b;
-                });
-
-                set({
-                    blocks: hydratedBlocks,
-                    unassignedCards: mappedUnassigned
-                });
-                get().validateSchedule();
-                console.log("Schedule State Synced:", hydratedBlocks.length, "blocks", mappedUnassigned.length, "cards");
-            }
+            set({
+                blocks: hydratedBlocks,
+                unassignedCards: mappedUnassigned
+            });
+            get().validateSchedule();
+            console.log("Schedule State Synced:", hydratedBlocks.length, "blocks", mappedUnassigned.length, "cards");
         } catch (e) {
             console.error("Failed to load schedule state:", e);
         }
@@ -375,26 +323,17 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
 
         try {
             const body = {
-                schedule_id: activeScheduleId, // 🆕 Dynamic ID usage
-                subject_id: parseInt(card.subjectId.replace(/\D/g, '')) || 1, // Try parse 'sub-1' -> 1
+                schedule_id: activeScheduleId,
+                subject_id: parseInt(card.subjectId.replace(/\D/g, '')) || 1,
                 teacher_id: 1, // Default mock teacher
                 grade: card.grade,
                 class_num: card.classNum,
                 total_credits: card.credits,
                 slicing_option: card.slicingOption,
             };
-            const res = await fetch(`${API_BASE}/api/schedule/groups`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            });
-            if (res.ok) {
-                const data = await res.json();
-                console.log("Lecture Group Created:", data);
-                return data.id; // Returns group_id
-            } else {
-                console.error("Failed to create group:", res.status);
-            }
+            const data = await api.post<any>('/api/schedule/groups', body);
+            console.log("Lecture Group Created:", data);
+            return data.id;
         } catch (e) {
             console.error("Failed to create lecture group:", e);
         }
@@ -407,34 +346,21 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
         if (!activeScheduleId) return false;
 
         try {
-            // Prepare Payload
             const payload = {
                 schedule_id: activeScheduleId,
                 groups: cards.map(card => ({
                     subject_id: parseInt(card.subjectId.replace(/\D/g, '')) || 1,
-                    teacher_id: 1, // Mock
+                    teacher_id: 1, // Mock or resolve real ID if possible
                     grade: card.grade,
                     class_num: card.classNum,
                     total_credits: card.credits,
                     slicing_option: card.slicingOption,
-                    // neis_class_code optional
                 }))
             };
 
-            const res = await fetch(`${API_BASE}/api/schedule/groups/batch`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (res.ok) {
-                // Refresh state
-                await get().fetchScheduleState(activeScheduleId);
-                return true;
-            } else {
-                console.error("Batch creation failed:", res.status);
-                return false;
-            }
+            await api.post('/api/schedule/groups/batch', payload);
+            await get().fetchScheduleState(activeScheduleId);
+            return true;
         } catch (e) {
             console.error("Batch creation failed:", e);
             return false;
@@ -447,29 +373,15 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
 
         try {
             console.log("Requesting Auto-Schedule...");
-            const res = await fetch(`${API_BASE}/api/schedule/${activeScheduleId}/auto-schedule`, {
-                method: 'POST',
-            });
-
-            if (res.ok) {
-                const newBlocks = await res.json();
-                console.log("Auto-Schedule Success:", newBlocks.length, "blocks created");
-
-                // Refresh full state
-                await get().fetchScheduleState(activeScheduleId);
-                return true;
-            } else {
-                console.error("Auto-Schedule Failed:", res.status);
-                const err = await res.json();
-                alert(`자동 배정 실패: ${err.detail || '알 수 없는 오류'}`);
-                return false;
-            }
-        } catch (e) {
-            console.error("Auto-Schedule Network Error:", e);
+            const newBlocks = await api.post<any[]>(`/api/schedule/${activeScheduleId}/auto-schedule`, {});
+            console.log("Auto-Schedule Success:", newBlocks.length, "blocks created");
+            await get().fetchScheduleState(activeScheduleId);
+            return true;
+        } catch (e: any) {
+            console.error("Auto-Schedule Failed:", e);
+            alert(`자동 배정 실패: ${e.message || '알 수 없는 오류'}`);
             return false;
         }
-
-
     },
 
     assignCardToSlot: async (cardId, day, period, grade, classNum) => {
@@ -502,25 +414,14 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
                     period,
                     is_fixed: false
                 };
-                const res = await fetch(`${API_BASE}/api/schedule/blocks`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(blockBody)
-                });
-
-                const data = await res.json();
-
-                if (!res.ok) {
-                    // Validation Failed (Hard Error)
-                    if (data.detail && data.detail.errors) {
-                        alert(`[배정 불가] ${data.detail.errors.join("\n")}`);
-                        return; // Stop here!
-                    }
-                    console.error("API Error", data);
-                }
+                await api.post('/api/schedule/blocks', blockBody);
                 // If success, we update local store below
-            } catch (e) {
+            } catch (e: any) {
                 console.error("Failed to save block to backend:", e);
+                if (e.message && e.message.includes('Validation Failed')) {
+                    alert(`[배정 불가] ${e.message}`);
+                    return;
+                }
             }
         }
 

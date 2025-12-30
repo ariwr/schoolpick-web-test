@@ -1,10 +1,12 @@
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 async function request<T>(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<T> {
     const url = `${BASE_URL}${endpoint}`;
+    console.log(`[API Request] ${options.method || 'GET'} ${url}`);
+
     const headers: HeadersInit = {
         'Content-Type': 'application/json',
         ...options.headers,

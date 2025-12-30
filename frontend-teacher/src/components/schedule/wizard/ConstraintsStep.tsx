@@ -214,14 +214,14 @@ export function ConstraintsStep() {
                         <div className="space-y-2">
                             <Label>대상 학년</Label>
                             <div className="flex gap-2 items-center h-10">
-                                {schoolBasicInfo?.grades.map(({ grade }) => (
+                                {(schoolBasicInfo?.grades || []).map(({ grade }) => (
                                     <button
                                         key={grade}
                                         type="button"
                                         onClick={() => toggleGrade(grade)}
                                         className={`px-4 py-2 rounded border ${blockGroupGrades.includes(grade)
-                                                ? 'bg-blue-500 text-white border-blue-500'
-                                                : 'bg-white text-gray-700 border-gray-300'
+                                            ? 'bg-blue-500 text-white border-blue-500'
+                                            : 'bg-white text-gray-700 border-gray-300'
                                             }`}
                                     >
                                         {grade}학년

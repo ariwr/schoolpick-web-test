@@ -27,28 +27,40 @@ export default function SchoolDataWizardPage() {
     const isEditMode = searchParams.get('mode') === 'edit';
     const [isLoading, setIsLoading] = React.useState(true);
 
-    // Auth Check & Reset Logic
+    // Auth Check & Check for Existing Data
     React.useEffect(() => {
         const initWizard = async () => {
-            // 1. Auth Check - 엄격 모드로 복구
+            // 1. Auth Check
             if (!isAuthenticated()) {
                 alert("로그인이 필요한 서비스입니다.");
-                router.push("/login"); // 메인 또는 로그인 페이지로 이동
+                router.push("/login");
                 return;
             }
 
-            // 2. Wizard Reset Logic
             try {
-                if (isEditMode) {
-                    await loadFromBackend();
-                } else {
-                    // Check if data exists? Or just reset.
-                    // If user explicitly wants NEW wizard, reset.
+                // 2. Check for existing data in Backend
+                // Always try to load first to see if we have data
+                await loadFromBackend();
+
+                const hasData = !!useWizardStore.getState().schoolBasicInfo;
+
+                // If we have data and user is NOT explicitly trying to edit,
+                // redirect to the Schedule Creation (Timetable) page directly.
+                if (hasData && !isEditMode) {
+                    router.push("/schedule-creation");
+                    return;
+                }
+
+                // If no data exists and we are not in edit mode, ensure a fresh start
+                if (!hasData && !isEditMode) {
                     resetWizard();
                 }
+
+                // If isEditMode = true, we already loaded the data above, so we are good.
+
             } catch (error) {
-                console.error("Failed to load/reset wizard:", error);
-                // Optionally show error toast
+                console.error("Failed to check wizard status:", error);
+                // If load fails (e.g. 500 or 404), safely default to showing the wizard (possibly empty)
             } finally {
                 setIsLoading(false);
             }

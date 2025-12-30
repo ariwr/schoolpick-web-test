@@ -7,12 +7,13 @@ class BaseWizardModel(BaseModel):
 
 # School Configuration
 class SchoolConfigurationBase(BaseWizardModel):
-    school_name: str
+    school_name: Optional[str] = None
     total_grades: int = 3
     periods_per_day: int = 7
     days_per_week: int = 5
     lunch_period: Optional[int] = None
-    facilities: List[str] = [] # Added facilities list (names)
+    facilities: List[str] = [] 
+    grades: Optional[List[dict]] = None # Input: Class counts per grade
 
 class SchoolConfigurationCreate(SchoolConfigurationBase):
     pass
@@ -20,6 +21,7 @@ class SchoolConfigurationCreate(SchoolConfigurationBase):
 class SchoolConfigurationResponse(SchoolConfigurationBase):
     id: int
     user_id: int
+    class_counts: Optional[str] = None # Output: JSON string of class counts
 
 # Teacher Time-Off
 class TeacherTimeOffBase(BaseWizardModel):
