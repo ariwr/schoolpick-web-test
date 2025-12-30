@@ -39,6 +39,7 @@ const DropdownUserItem = ({ userName }: { userName: string | null }) => (
 )
 
 const navigation = [
+  { name: "교사 대시보드", href: "/dashboard", icon: UserGroupIcon },
   { name: "세특 작성", href: "/sae-teuk", icon: ClipboardDocumentListIcon },
   { name: "과목 수요 조사", href: "/subject-survey", icon: ChartBarIcon },
   { name: "정독실", href: "/study-room", icon: BookOpenIcon },
