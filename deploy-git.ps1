@@ -34,11 +34,11 @@ try {
     }
 
     Set-Location $TEMP_DIR
+    $KeyPath = ".\$EC2_KEY_NAME"
 
     # 3. Frontend Build (Need to install dependencies first)
     Write-Host "📦 Installing Frontend Dependencies (This may take a while)..." -ForegroundColor Cyan
     Set-Location "frontend-teacher"
-    # Use 'npm ci' for clean install if package-lock exists, else npm install
     if (Test-Path "package-lock.json") {
         npm ci
     } else {
@@ -54,8 +54,6 @@ try {
     # 4. Transfer Frontend
     Write-Host "📤 Transferring Frontend Files..." -ForegroundColor Cyan
     $EC2_FRONTEND_DEST = "/home/ubuntu/frontend-dist"
-    # Note: Using absolute path for key in scp command within temp dir context
-    $KeyPath = ".\$EC2_KEY_NAME"
     scp -i $KeyPath -r "frontend-teacher\out" "${EC2_USER}@${EC2_HOST}:${EC2_FRONTEND_DEST}"
     if ($LASTEXITCODE -ne 0) { throw "Frontend transfer failed" }
 
@@ -64,47 +62,109 @@ try {
     $BACKEND_DIR = "backend-teacher"
     $BackendArchive = "backend-teacher.tar.gz"
 
-    # Create tar archive
     tar -czf $BackendArchive --exclude="node_modules" --exclude="venv" --exclude="__pycache__" --exclude=".git" --exclude="*.pyc" -C $BACKEND_DIR .
     if ($LASTEXITCODE -ne 0) { throw "Backend compression failed" }
 
-    # Transfer archive
     scp -i $KeyPath $BackendArchive "${EC2_USER}@${EC2_HOST}:/tmp/"
     if ($LASTEXITCODE -ne 0) { throw "Backend transfer failed" }
+    
+    # Transfer Service File (Required for first-time setup or if missing)
+    Write-Host "📤 Transferring Service File..." -ForegroundColor Cyan
+    # Check if file exists in root of temp (cloned) dir
+    if (Test-Path "backend-teacher.service") {
+        scp -i $KeyPath "backend-teacher.service" "${EC2_USER}@${EC2_HOST}:/tmp/"
+        if ($LASTEXITCODE -ne 0) { throw "Service file transfer failed" }
+    } else {
+        Write-Warning "backend-teacher.service not found in repository root."
+    }
 
-    # 6. Remote Deployment
-    Write-Host "🔄 Deploying and Restarting Backend on EC2..." -ForegroundColor Cyan
-    $RemoteCommands = @"
-        if [ -d ~/backend-teacher ]; then
-            cp -r ~/backend-teacher ~/backend-teacher.backup.`date +%Y%m%d_%H%M%S`
-        fi
+    # 6. Remote Deployment Script
+    # We create a local script file and upload it to avoid SSH argument escaping issues
+    Write-Host "🔄 Preparing Remote Execution Script..." -ForegroundColor Cyan
+$RemoteScriptContent = @"
+#!/bin/bash
+set -e
 
-        cd ~
-        rm -rf backend-teacher
-        mkdir backend-teacher
-        tar -xzf /tmp/backend-teacher.tar.gz -C backend-teacher
+echo "🔧 Checking System Environment..."
 
-        cd backend-teacher
-        if [ ! -d venv ]; then
-            python3 -m venv venv
-        fi
-        source venv/bin/activate
-        pip install -q --upgrade pip
-        pip install -q -r requirements.txt
+# 1. Swap File Setup (Prevent OOM)
+if [ ! -f /swapfile ]; then
+    echo "Creating 2GB Swap file..."
+    sudo fallocate -l 2G /swapfile
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    sudo swapon /swapfile
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+    echo "Swap created successfully."
+else
+    echo "Swap file already exists."
+fi
 
-        sudo systemctl daemon-reload
-        sudo systemctl restart backend-teacher
-        sudo systemctl enable backend-teacher
+# 2. Install Build Dependencies
+echo "Installing build dependencies..."
+sudo apt-get update
+sudo apt-get install -y build-essential python3-dev
 
-        sleep 3
-        sudo systemctl status backend-teacher --no-pager | head -10
-        sleep 2
-        curl -s http://localhost:8000/health || echo "⚠️ Backend not responding"
+# 3. Setup Systemd Service
+if [ -f /tmp/backend-teacher.service ]; then
+    echo "Installing systemd service..."
+    sudo mv /tmp/backend-teacher.service /etc/systemd/system/backend-teacher.service
+    sudo systemctl daemon-reload
+    sudo systemctl enable backend-teacher
+fi
 
-        sudo nginx -t && sudo systemctl reload nginx
+# 4. Backup existing backend
+if [ -d ~/backend-teacher ]; then
+    echo "Creating backup..."
+    cp -r ~/backend-teacher ~/backend-teacher.backup.`$(date +%Y%m%d_%H%M%S)
+fi
+
+echo "Unpacking new code..."
+cd ~
+rm -rf backend-teacher
+mkdir backend-teacher
+tar -xzf /tmp/backend-teacher.tar.gz -C backend-teacher
+
+echo "Setting up backend..."
+cd backend-teacher
+if [ ! -d venv ]; then
+    python3 -m venv venv
+fi
+source venv/bin/activate
+
+# 4. Install Python Dependencies
+# Upgrade build tools first
+pip install -q --upgrade pip setuptools wheel
+# Install requirements with preference for binaries
+echo "Installing requirements (this might take a few minutes)..."
+pip install --prefer-binary -r requirements.txt
+
+echo "Restarting service..."
+sudo systemctl daemon-reload
+sudo systemctl restart backend-teacher
+sudo systemctl enable backend-teacher
+
+echo "Health check..."
+sleep 5
+sudo systemctl status backend-teacher --no-pager | head -10
+sleep 2
+curl -s http://localhost:8000/health || echo "⚠️ Backend not responding"
+
+echo "Reloading Nginx..."
+sudo nginx -t && sudo systemctl reload nginx
+echo "Done!"
 "@
+    # Write to a file with LF line endings (important for Linux)
+    [IO.File]::WriteAllText("$PWD\remote_deploy.sh", $RemoteScriptContent.Replace("`r`n", "`n"))
 
-    ssh -i $KeyPath "${EC2_USER}@${EC2_HOST}" $RemoteCommands
+    # Upload script
+    Write-Host "📤 Uploading Deployment Script..." -ForegroundColor Cyan
+    scp -i $KeyPath "remote_deploy.sh" "${EC2_USER}@${EC2_HOST}:/tmp/remote_deploy.sh"
+    
+    # Execute script
+    Write-Host "▶️ Executing Remote Deployment Script..." -ForegroundColor Cyan
+    ssh -i $KeyPath "${EC2_USER}@${EC2_HOST}" "chmod +x /tmp/remote_deploy.sh && /tmp/remote_deploy.sh"
+    if ($LASTEXITCODE -ne 0) { throw "Remote deployment execution failed with exit code $LASTEXITCODE" }
 
     Write-Host "✅ Deployment Complete!" -ForegroundColor Green
 
