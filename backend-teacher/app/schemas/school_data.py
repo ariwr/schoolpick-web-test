@@ -1,10 +1,25 @@
 from pydantic import BaseModel
-from typing import Optional, List
-from datetime import datetime
+from typing import Optional, List, Any
 
-# --- Department ---
+# --- New School Info Schemas ---
+class SchoolInfoResponse(BaseModel):
+    standard_code: str
+    name: str
+    address: Optional[str] = None
+    edu_office_code: Optional[str] = None
+    schul_knd_code: Optional[str] = None
+    
+    class Config:
+        from_attributes = True
+
+class SchoolSearchResponse(SchoolInfoResponse):
+    pass
+
+# --- Restored Schemas ---
+
+# Departments
 class DepartmentBase(BaseModel):
-    name: str # 국어과
+    name: str
     description: Optional[str] = None
 
 class DepartmentCreate(DepartmentBase):
@@ -12,16 +27,16 @@ class DepartmentCreate(DepartmentBase):
 
 class Department(DepartmentBase):
     id: int
-    created_at: Optional[datetime] = None
+    user_id: Optional[int] = None
     
     class Config:
         from_attributes = True
 
-# --- Facility ---
+# Facilities
 class FacilityBase(BaseModel):
-    name: str # 음악실
-    type: str = "NORMAL" # SPECIAL, NORMAL
-    capacity: int = 30
+    name: str
+    type: Optional[str] = None # SPECIAL, NORMAL
+    capacity: Optional[int] = None
     description: Optional[str] = None
 
 class FacilityCreate(FacilityBase):
@@ -29,56 +44,59 @@ class FacilityCreate(FacilityBase):
 
 class Facility(FacilityBase):
     id: int
-    created_at: Optional[datetime] = None
+    user_id: Optional[int] = None
     
     class Config:
         from_attributes = True
 
-# --- Teacher Update Schema ---
+# Teachers (Detailed Update/Response)
 class TeacherDescUpdate(BaseModel):
+    name: Optional[str] = None
+    position: Optional[str] = None
     department_id: Optional[int] = None
     max_hours_per_week: Optional[int] = None
-    position: Optional[str] = None
+    is_homeroom_teacher: Optional[bool] = None
+    certification_number: Optional[str] = None
 
 class TeacherResponse(BaseModel):
     id: int
-    teacher_number: str
-    name: Optional[str] = None # From User relation? Complex.
-    department_id: Optional[int]
-    max_hours_per_week: int
-    
-    class Config:
-        from_attributes = True
-
-# --- Subject ---
-class SubjectBase(BaseModel):
-    name: str
+    name: Optional[str] = None
+    teacher_number: Optional[str] = None
+    position: Optional[str] = None
     department_id: Optional[int] = None
-    required_hours: int = 2
-    target_grade: Optional[int] = None
-    category: Optional[str] = None
-    required_facility_id: Optional[int] = None 
-    credit_hours: Optional[int] = None # Added for compatibility with Wizard
-
-class SubjectCreate(SubjectBase):
-    pass
-
-class Subject(SubjectBase):
-    id: int
-    created_at: Optional[datetime] = None
+    department: Optional[Department] = None
+    # Add other fields as needed
     
     class Config:
         from_attributes = True
 
-# --- Subject Update Schema ---
+# Subjects (Detailed Update/Response)
 class SubjectDescUpdate(BaseModel):
+    name: Optional[str] = None
     department_id: Optional[int] = None
     required_hours: Optional[int] = None
     target_grade: Optional[int] = None
     category: Optional[str] = None
+    required_facility_id: Optional[int] = None
 
-class SubjectResponse(SubjectBase): # Inherit from match
+class SubjectCreate(BaseModel):
+    name: str
+    department_id: Optional[int] = None
+    required_hours: Optional[int] = 2
+    target_grade: Optional[int] = None
+    category: Optional[str] = None
+    required_facility_id: Optional[int] = None
+
+class SubjectResponse(BaseModel):
     id: int
+    name: str
+    code: Optional[str] = None
+    department_id: Optional[int] = None
+    department: Optional[Department] = None
+    required_hours: Optional[int] = None
+    target_grade: Optional[int] = None
+    category: Optional[str] = None
+    required_facility_id: Optional[int] = None
     
     class Config:
         from_attributes = True

@@ -156,13 +156,21 @@ class AutoScheduler:
         if group.class_num:
             existing_periods = self.subject_daily_usage.get((group.grade, group.class_num, day, group.subject_id))
             if existing_periods:
+                # 1. Constraint: Max Daily Hours per Subject (e.g., 2)
+                if len(existing_periods) >= 2:
+                     return False
+
+                # 2. Constraint: Strict Adjacency (if exists, must be adjacent)
                 # Check adjacent (period +/- 1) to ANY existing period
-                # Strict: Must extend the block.
-                # Since we build incrementally, 'adjacent to at least one' ensures connectivity
-                # IF we assume no gaps existed before.
                 is_adjacent = any(abs(period - ep) == 1 for ep in existing_periods)
                 if not is_adjacent:
                     return False
+                
+                # 3. Constraint: Max Consecutive Block Size (e.g., 2)
+                # If we add this period, do we create a block size > 2?
+                # Simplified: Just ensuring we don't already have 2 periods is enough for "Max 2 per day".
+                # If we allow 3 per day but max 2 consecutive, we'd need graph check.
+                # For now, strict "Max 2 per day" solves "Repeating Subject" effectively.
         
         return True
 

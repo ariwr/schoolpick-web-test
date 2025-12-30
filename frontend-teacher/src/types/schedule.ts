@@ -100,10 +100,12 @@ export interface SchoolBasicInfo {
 }
 
 // 교과군 및 교사 정보
+export type DepartmentCategory = "국어" | "수학" | "영어" | "탐구" | "체육예술" | "생활교양" | "전문교과" | "창체";
+
 export interface DepartmentInfo {
     id: string;
     name: string; // "국어과", "수학과" 등
-    category: "국어" | "수학" | "영어" | "탐구" | "체육예술" | "생활교양" | "전문교과" | "창체";
+    category: DepartmentCategory;
     teacherCount: number;
     teachers: Teacher[]; // 교사 배열 (역할 관리 포함)
     defaultHours: number; // 기준 시수 (예: 16시간)

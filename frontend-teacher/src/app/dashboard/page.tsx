@@ -140,25 +140,30 @@ function DashboardContent({ user }: { user: User | null }) {
 
         {/* 사용자 정보 카드 */}
         <div className="mt-12 max-w-md mx-auto">
-          <Card className="bg-white/80 backdrop-blur-sm border-godding-card-border">
-            <CardHeader>
-              <CardTitle className="text-lg text-godding-text-primary">사용자 정보</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex justify-between">
-                <span className="text-godding-text-secondary">이름:</span>
-                <span className="text-godding-text-primary font-medium">{user?.name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-godding-text-secondary">이메일:</span>
-                <span className="text-godding-text-primary font-medium">{user?.email}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-godding-text-secondary">사용자 유형:</span>
-                <span className="text-godding-text-primary font-medium">{user?.user_type}</span>
-              </div>
-            </CardContent>
-          </Card>
+          <Link href="/profile">
+            <Card className="bg-white/80 backdrop-blur-sm border-godding-card-border cursor-pointer hover:bg-white hover:scale-105 transition-all duration-300 hover:shadow-lg group">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-lg text-godding-text-primary">사용자 정보</CardTitle>
+                <div className="text-xs text-muted-foreground group-hover:text-primary transition-colors">
+                  상세보기 →
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-godding-text-secondary">이름:</span>
+                  <span className="text-godding-text-primary font-medium">{user?.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-godding-text-secondary">이메일:</span>
+                  <span className="text-godding-text-primary font-medium">{user?.email}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-godding-text-secondary">사용자 유형:</span>
+                  <span className="text-godding-text-primary font-medium">{user?.user_type}</span>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
         </div>
       </div>
     </div>

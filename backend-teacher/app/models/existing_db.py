@@ -36,8 +36,10 @@ class Teacher(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"))
     teacher_number = Column(String(20), nullable=False)  # DB 스키마에 맞게 NOT NULL로 변경, unique 제거
-    school_id = Column(Integer)
-    # school_name = Column(String(200))  # 데이터베이스에 컬럼이 없으므로 주석 처리
+    # school_id was integer, but Alrimi uses String code.
+    # We should add a new column for linking to SchoolCache
+    school_code = Column(String(20), ForeignKey("cached_schools.standard_code"))
+    school_id = Column(Integer) # Keep for legacy compatibility if needed, or deprecate
     
     # New Fields for Wizard/Ghost Teachers
     name = Column(String(100)) # 교사 이름 (User 연결 없이도 가능)
@@ -53,11 +55,13 @@ class Teacher(Base):
     max_hours_per_week = Column(Integer, default=15)
     
     # 관계 설정
-    # 관계 설정
     user = relationship("User", back_populates="teachers", foreign_keys=[user_id])
-    owner = relationship("User", foreign_keys=[owner_id]) # Optional access to owner
+    owner = relationship("User", foreign_keys=[owner_id]) 
     department = relationship("Department", back_populates="teachers")
     constraints = relationship("TeacherTimeOff", back_populates="teacher")
+    
+    # Link to School Cache
+    school_info = relationship("SchoolCache")
 
 # 주의: Student 모델은 app.models.student에 정의되어 있습니다.
 # 기존 students 테이블은 app.models.student.Student를 사용합니다.

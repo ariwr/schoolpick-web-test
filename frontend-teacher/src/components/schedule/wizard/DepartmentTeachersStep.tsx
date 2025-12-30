@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +9,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Plus, Trash2 } from "lucide-react";
 import { useWizardStore } from "@/store/wizard-store";
 import { TeacherTagInput } from "@/components/ui/teacher-tag-input";
-import { DepartmentInfo, Teacher } from "@/types/schedule";
+import { DepartmentInfo, Teacher, DepartmentCategory } from "@/types/schedule";
+import { apiClient } from "@/lib/api-client";
+import { useAuthStore } from "@/store/auth-store";
+import { toast } from "sonner";
 
 const DEPARTMENT_CATEGORIES = [
     { value: "국어", label: "국어" },
@@ -24,6 +27,67 @@ const DEPARTMENT_CATEGORIES = [
 
 export function DepartmentTeachersStep() {
     const { departments, addDepartment, updateDepartment, removeDepartment, schoolBasicInfo, nextStep, prevStep } = useWizardStore();
+    const { user } = useAuthStore();
+    const hasAutoFilled = useRef(false);
+
+    // Auto-fill Logic
+    useEffect(() => {
+        const fetchTeacherData = async () => {
+            // Only auto-fill if we have a school code, no departments yet, and haven't run it yet
+            if (user?.school_info?.standard_code && departments.length === 0 && !hasAutoFilled.current) {
+                try {
+                    hasAutoFilled.current = true; // Mark as run
+
+                    const params = new URLSearchParams({
+                        school_name: user.school_info.name,
+                        school_kind_code: user.school_info.schul_knd_code || "04"
+                    });
+
+                    const { data } = await apiClient.get<any>(`/api/school-search/details/${user.school_info.standard_code}?${params.toString()}`);
+
+                    if (data?.teacher_stats?.length > 0) {
+                        let addedCount = 0;
+                        // Map API data to Departments
+                        // API returns: { SBJCT_NM: "국어", TCHER_CNT: "5", ... }
+                        data.teacher_stats.forEach((item: any) => {
+                            const subjectName = item.SBJCT_NM;
+                            const count = parseInt(item.TCHER_CNT) || 0;
+
+                            if (count > 0 && subjectName !== "소계" && subjectName !== "총계") {
+                                // Simple Category Mapping
+                                let category: DepartmentCategory = "창체";
+                                if (["국어", "문학", "화법", "작문", "언어", "매체"].some(k => subjectName.includes(k))) category = "국어";
+                                else if (["수학", "기하", "미적분", "확률", "통계"].some(k => subjectName.includes(k))) category = "수학";
+                                else if (["영어", "외국어"].some(k => subjectName.includes(k))) category = "영어";
+                                else if (["사회", "역사", "도덕", "윤리", "지리", "과학", "물리", "화학", "생물", "지구"].some(k => subjectName.includes(k))) category = "탐구";
+                                else if (["체육", "음악", "미술", "예술"].some(k => subjectName.includes(k))) category = "체육예술";
+                                else if (["기술", "가정", "정보", "한문", "교양"].some(k => subjectName.includes(k))) category = "생활교양";
+
+                                const newDept: DepartmentInfo = {
+                                    id: `dept-auto-${Date.now()}-${Math.random()}`,
+                                    name: subjectName + "과",
+                                    category: category,
+                                    teacherCount: count,
+                                    teachers: [],
+                                    defaultHours: 16
+                                };
+                                addDepartment(newDept);
+                                addedCount++;
+                            }
+                        });
+
+                        if (addedCount > 0) {
+                            toast.success(`${addedCount}개 교과군 정보를 자동으로 불러왔습니다.`);
+                        }
+                    }
+                } catch (e) {
+                    console.error("Dept Auto-fill error:", e);
+                }
+            }
+        }
+
+        fetchTeacherData();
+    }, [user, departments.length, addDepartment]);
 
     const [newDeptName, setNewDeptName] = useState("");
     const [newDeptCategory, setNewDeptCategory] = useState<string>("국어");
@@ -36,14 +100,7 @@ export function DepartmentTeachersStep() {
     ) || [];
 
     const handleAddDepartment = () => {
-        console.log('🔍 handleAddDepartment called');
-        console.log('📝 newDeptName:', newDeptName);
-        console.log('📝 newDeptName.trim():', newDeptName.trim());
-
-        if (!newDeptName.trim()) {
-            console.log('❌ Department name is empty, returning');
-            return;
-        }
+        if (!newDeptName.trim()) return;
 
         const newDept: DepartmentInfo = {
             id: `dept-${Date.now()}`,
@@ -54,10 +111,7 @@ export function DepartmentTeachersStep() {
             defaultHours: newDeptDefaultHours,
         };
 
-        console.log('✅ Adding department:', newDept);
         addDepartment(newDept);
-        console.log('📊 Current departments count:', departments.length + 1);
-
         setNewDeptName("");
         setNewDeptTeacherCount(3);
         setNewDeptDefaultHours(16);
@@ -65,10 +119,6 @@ export function DepartmentTeachersStep() {
 
     const handleUpdateTeachers = (deptId: string, teachers: Teacher[]) => {
         updateDepartment(deptId, { teachers });
-    };
-
-    const handleNext = () => {
-        nextStep();
     };
 
     return (
@@ -200,7 +250,7 @@ export function DepartmentTeachersStep() {
                 <Button variant="outline" onClick={prevStep}>
                     이전
                 </Button>
-                <Button onClick={handleNext} disabled={departments.length === 0}>
+                <Button onClick={nextStep} disabled={departments.length === 0}>
                     다음 단계
                 </Button>
             </div>

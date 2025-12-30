@@ -1,6 +1,4 @@
-"use client";
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,6 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Plus, X } from "lucide-react";
 import { useWizardStore } from "@/store/wizard-store";
 import { TagInput } from "@/components/ui/tag-input";
+import { apiClient } from "@/lib/api-client";
+import { useAuthStore } from "@/store/auth-store";
+import { toast } from "sonner";
 
 export function SchoolBasicInfoStep() {
     const { schoolBasicInfo, setSchoolBasicInfo, nextStep } = useWizardStore();
@@ -23,6 +24,47 @@ export function SchoolBasicInfoStep() {
     const [lunchPeriod, setLunchPeriod] = useState(schoolBasicInfo?.lunchPeriod || 4);
 
     const [facilities, setFacilities] = useState<string[]>(schoolBasicInfo?.facilities || []);
+    const { user } = useAuthStore();
+
+    useEffect(() => {
+        const fetchCachedData = async () => {
+            // Only fetch if available and form is default
+            const isDefault = grades.every(g => g.classCount === 10);
+            if (user?.school_info?.standard_code && isDefault) {
+                try {
+                    const { data } = await apiClient.get(`/api/school-search/details/${user.school_info.standard_code}`, {
+                        params: {
+                            school_name: user.school_info.name,
+                            school_kind_code: user.school_info.schul_knd_code
+                        }
+                    });
+
+                    // Parse Student Count to get Class Counts
+                    if (data?.student_count?.length > 0) {
+                        const countMap = new Map<number, Set<string>>();
+                        data.student_count.forEach((item: any) => {
+                            const g = parseInt(item.GRADE);
+                            if (!isNaN(g)) {
+                                if (!countMap.has(g)) countMap.set(g, new Set());
+                                countMap.get(g)?.add(item.CLASS_NM);
+                            }
+                        });
+
+                        const newGrades = [1, 2, 3].map(g => ({
+                            grade: g,
+                            classCount: countMap.get(g)?.size || 10
+                        }));
+
+                        setGrades(newGrades);
+                        toast.success("학교 알리미 데이터로 반 정보를 자동 채웠습니다.");
+                    }
+                } catch (error) {
+                    console.error("Auto-fill error:", error);
+                }
+            }
+        };
+        fetchCachedData();
+    }, [user]);
 
     const handleNext = () => {
         setSchoolBasicInfo({
@@ -40,6 +82,7 @@ export function SchoolBasicInfoStep() {
     const updateClassCount = (grade: number, classCount: number) => {
         setGrades(grades.map(g => g.grade === grade ? { ...g, classCount } : g));
     };
+
 
     return (
         <div className="space-y-6">

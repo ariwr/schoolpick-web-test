@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { isAuthenticated } from "@/lib/auth";
 import { useWizardStore } from "@/store/wizard-store";
@@ -20,7 +20,7 @@ const STEPS = [
     { number: 5, title: "검토 및 생성", component: ReviewAndGenerateStep },
 ];
 
-export default function SchoolDataWizardPage() {
+function SchoolDataWizardContent() {
     const { currentStep, setCurrentStep, resetWizard, loadFromBackend } = useWizardStore();
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -166,5 +166,13 @@ export default function SchoolDataWizardPage() {
                 </div>
             </div>
         </div>
+    );
+}
+
+export default function SchoolDataWizardPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+            <SchoolDataWizardContent />
+        </Suspense>
     );
 }

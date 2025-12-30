@@ -3,6 +3,7 @@ from pydantic import BaseModel, EmailStr
 from typing import Optional
 from datetime import datetime
 from app.models.user import UserRole
+from app.schemas.school_data import SchoolInfoResponse
 
 class UserBase(BaseModel):
     email: EmailStr
@@ -18,6 +19,7 @@ class UserUpdate(BaseModel):
     name: Optional[str] = None
     department: Optional[str] = None
     phone: Optional[str] = None
+    school_code: Optional[str] = None # Update School
 
 class UserResponse(UserBase):
     id: int
@@ -25,6 +27,7 @@ class UserResponse(UserBase):
     is_active: bool
     created_at: datetime
     updated_at: Optional[datetime] = None
+    school_info: Optional[SchoolInfoResponse] = None # School Info
     
     class Config:
         from_attributes = True

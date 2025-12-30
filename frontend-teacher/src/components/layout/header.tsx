@@ -13,9 +13,30 @@ import {
   ShieldCheckIcon,
   MoonIcon,
   ArrowRightOnRectangleIcon,
-  DocumentArrowDownIcon
+  DocumentArrowDownIcon,
+  UserCircleIcon,
+  UserIcon
 } from "@heroicons/react/24/outline"
 import LoginRequiredModal from "@/components/auth/LoginRequiredModal"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+
+// Helper component for user info in dropdown header
+const DropdownUserItem = ({ userName }: { userName: string | null }) => (
+  <div className="flex items-center justify-start gap-2 p-2">
+    <div className="flex flex-col space-y-1 leading-none">
+      {userName && <p className="font-medium">{userName}</p>}
+      <p className="w-[200px] truncate text-xs text-muted-foreground">
+        교사 계정
+      </p>
+    </div>
+  </div>
+)
 
 const navigation = [
   { name: "세특 작성", href: "/sae-teuk", icon: ClipboardDocumentListIcon },
@@ -152,23 +173,31 @@ export default function Header() {
           <div className="flex items-center space-x-3">
             {mounted && isAuthenticated ? (
               <>
-                {userName && (
-                  <div className="flex items-center">
-                    <span className="text-white font-semibold text-sm hidden sm:inline mr-4">
-                      {userName}님
-                    </span>
-                    <div className="h-4 w-px bg-white/30 mr-2" aria-hidden="true" />
-                  </div>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleLogout}
-                  className="flex items-center space-x-2 text-white hover:bg-white/20 hover:text-white transition-colors border border-transparent hover:border-white/30"
-                >
-                  <ArrowRightOnRectangleIcon className="w-4 h-4" />
-                  <span>로그아웃</span>
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="flex items-center space-x-2 text-white hover:bg-white/10 hover:text-white border-0">
+                      <span className="font-semibold text-sm hidden sm:inline">
+                        {userName}님
+                      </span>
+                      <div className="h-4 w-px bg-white/30 mx-2" aria-hidden="true" />
+                      <UserCircleIcon className="w-5 h-5 text-white/80" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownUserItem userName={userName} />
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href="/profile" className="cursor-pointer">
+                        <UserIcon className="mr-2 h-4 w-4" />
+                        <span>내 정보</span>
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600 cursor-pointer">
+                      <ArrowRightOnRectangleIcon className="mr-2 h-4 w-4" />
+                      <span>로그아웃</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             ) : (
               <Link href="/login">
