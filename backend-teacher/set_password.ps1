@@ -16,7 +16,7 @@ if ($password -eq "") {
 
 # 환경변수 설정
 $env:DATABASE_PASSWORD = $password
-$env:DATABASE_URL = "postgresql://postgres:$password@3.35.3.225:5432/hw_project001"
+$env:DATABASE_URL = "postgresql://postgres:$password@3.35.3.225:5432/schoolpick_web"
 
 Write-Host ""
 Write-Host "✅ 환경변수 설정 완료!" -ForegroundColor Green
@@ -29,7 +29,7 @@ Write-Host "다음 단계:" -ForegroundColor Cyan
 Write-Host "1. 이 PowerShell 창에서 'npm run dev' 실행" -ForegroundColor White
 Write-Host "2. 또는 다른 PowerShell 창에서 다음 명령어 실행:" -ForegroundColor White
 Write-Host "   `$env:DATABASE_PASSWORD='$password'" -ForegroundColor Gray
-Write-Host "   `$env:DATABASE_URL='postgresql://postgres:$password@3.35.3.225:5432/hw_project001'" -ForegroundColor Gray
+Write-Host "   `$env:DATABASE_URL='postgresql://postgres:$password@3.35.3.225:5432/schoolpick_web'" -ForegroundColor Gray
 Write-Host ""
 
 

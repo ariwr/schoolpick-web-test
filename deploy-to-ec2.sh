@@ -22,7 +22,9 @@ cd ..
 
 # 2. 프론트엔드 전송
 echo "📤 프론트엔드 파일 전송 중..."
-scp -i "$EC2_KEY" -r "$FRONTEND_DIR/out" "$EC2_USER@$EC2_HOST:$EC2_FRONTEND_DEST"
+# 기존 frontend-dist 삭제 후 out 폴더 내용물을 frontend-dist로 전송
+ssh -i "$EC2_KEY" "$EC2_USER@$EC2_HOST" "rm -rf $EC2_FRONTEND_DEST && mkdir -p $EC2_FRONTEND_DEST"
+scp -i "$EC2_KEY" -r "$FRONTEND_DIR/out/"* "$EC2_USER@$EC2_HOST:$EC2_FRONTEND_DEST/"
 
 # 3. 백엔드 전송 (압축)
 echo "📤 백엔드 파일 전송 중..."

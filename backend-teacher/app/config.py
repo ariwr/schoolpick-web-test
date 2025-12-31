@@ -193,7 +193,7 @@ class Settings(BaseSettings):
     # Windows에서는 psycopg2-binary 사용
     DATABASE_HOST: str = os.getenv("DATABASE_HOST", "3.35.3.225")
     DATABASE_PORT: int = int(os.getenv("DATABASE_PORT", "5432"))
-    DATABASE_NAME: str = os.getenv("DATABASE_NAME", "hw_project001")
+    DATABASE_NAME: str = os.getenv("DATABASE_NAME", "schoolpick_web")
     DATABASE_USER: str = os.getenv("DATABASE_USER", "postgres")
     DATABASE_PASSWORD: str = os.getenv("DATABASE_PASSWORD", "password")
     
