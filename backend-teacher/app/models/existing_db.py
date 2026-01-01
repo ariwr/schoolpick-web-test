@@ -239,6 +239,7 @@ class SchoolConfiguration(Base):
     
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    school_code = Column(String(20), nullable=True) # Linked to cached_schools.standard_code
     school_name = Column(String(200), nullable=False)
     total_grades = Column(Integer, default=3)
     periods_per_day = Column(Integer, default=7)

@@ -130,6 +130,9 @@ def save_wizard_data(
             final_school_name = config_dict.get('school_name') or fallback_school_name
             # Update dict
             config_dict['school_name'] = final_school_name
+            
+            # Explicitly handle school_code (it's in the payload now thanks to schema update)
+            # config_dict already contains 'school_code' if sent from frontend
 
             new_config = SchoolConfiguration(**config_dict, class_counts=class_counts_json, user_id=user_id)
             db.add(new_config)

@@ -8,6 +8,7 @@ class BaseWizardModel(BaseModel):
 # School Configuration
 class SchoolConfigurationBase(BaseWizardModel):
     school_name: Optional[str] = None
+    school_code: Optional[str] = None # Added for linking to API
     total_grades: int = 3
     periods_per_day: int = 7
     days_per_week: int = 5
