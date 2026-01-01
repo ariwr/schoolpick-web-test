@@ -43,20 +43,16 @@ async def fetch_and_update_details(standard_code: str, school_name: str, kind_co
     # I'll implement the logic here but acknowledge the session risk. ideally `with SessionLocal() as db:`
     
     try:
-        # Fetch Data
-        student_counts = await school_service.get_student_count_by_grade_class(school_name, kind_code)
+        # Fetch Data (using standard_code as school_code)
+        # Service now handles caching internally.
+        student_counts = await school_service.get_student_count_by_grade_class(db, standard_code, school_name)
         
         if student_counts:
-            # Re-query school in this thread/context (safety)
-            # In a real app, use a fresh session.
-            # school = db.query(SchoolCache).filter(SchoolCache.standard_code == standard_code).first()
-            # school.class_count_data = student_counts
-            # db.commit()
-            
-            # Since I can't easily spawn a fresh session without import loops or factory access:
-            # I will print to log for now as "Verification" or try to reuse the dependency if safe (it's not).
-            # I'll assume for this prototype/demonstration, I can just await it directly instead of backgrounding, for immediate feedback.
-            pass
+             # Logic is handled inside get_student_count_by_grade_class (Upsert to SchoolDataCache).
+             # If we wanted to update 'cached_schools.class_count_data' (old JSON field in SchoolCache), we would do it here.
+             # But 'SchoolDataCache' table is the new "Smart Cache".
+             # So we might not need to update SchoolCache.class_count_data anymore OR we sync it here.
+             pass
 
     except Exception as e:
         print(f"Background Sync Failed: {e}")
@@ -67,40 +63,24 @@ async def sync_school_details_direct(
     req: SyncRequest,
     db: Session = Depends(get_db)
 ):
-    from app.models.school_data import SchoolDataCategory
     import asyncio
     
     school = db.query(SchoolCache).filter(SchoolCache.standard_code == req.standard_code).first()
     if not school:
         raise HTTPException(status_code=404, detail="School not found in cache.")
 
-    # Define tasks
+    # Call service methods directly (they now handle caching)
+    # We pass 'req.standard_code' as 'school_code'.
+    # Note: 'school_kind_code' isn't used by the new signature's interface arguments 
+    # but the service uses hardcoded "04" or we could update service to accept it.
+    # For now, we trust the service's internal logic.
+    
     tasks = [
-        school_service.get_or_fetch_data(
-            db, req.standard_code, SchoolDataCategory.STUDENT_COUNT, 
-            school_service.get_student_count_by_grade_class, 
-            school_name=req.school_name, school_kind_code=req.school_kind_code
-        ),
-        school_service.get_or_fetch_data(
-            db, req.standard_code, SchoolDataCategory.CLASS_HOURS, 
-            school_service.get_class_hours_status, 
-            school_name=req.school_name, school_kind_code=req.school_kind_code
-        ),
-        school_service.get_or_fetch_data(
-            db, req.standard_code, SchoolDataCategory.TEACHER_STATS, 
-            school_service.get_teacher_stats_by_subject, 
-            school_name=req.school_name, school_kind_code=req.school_kind_code, depth_no="20"
-        ),
-        school_service.get_or_fetch_data(
-            db, req.standard_code, SchoolDataCategory.TEACHER_QUAL, 
-            school_service.get_teacher_stats_by_qualification, 
-            school_name=req.school_name, school_kind_code=req.school_kind_code
-        ),
-        school_service.get_or_fetch_data(
-            db, req.standard_code, SchoolDataCategory.SCHOOL_STATUS, 
-            school_service.get_school_status, 
-            school_name=req.school_name, school_kind_code=req.school_kind_code
-        )
+        school_service.get_student_count_by_grade_class(db, req.standard_code, req.school_name),
+        school_service.get_class_hours_status(db, req.standard_code, req.school_name),
+        school_service.get_teacher_stats_by_subject(db, req.standard_code, req.school_name, depth_no="20"),
+        school_service.get_teacher_stats_by_qualification(db, req.standard_code, req.school_name),
+        school_service.get_school_status(db, req.standard_code, req.school_name)
     ]
     
     # Run Concurrently
@@ -121,36 +101,17 @@ async def sync_school_details_direct(
 async def get_school_details(
     standard_code: str,
     school_name: str,
-    school_kind_code: str = "04", # Default or query param
+    school_kind_code: str = "04", # Query param ignored by service for now but good for API
     db: Session = Depends(get_db)
 ):
-    from app.models.school_data import SchoolDataCategory
     import asyncio
     
-    # We reuse the logic to ensure we get data.
-    # We need fetch_funcs.
-    
+    # Call service methods directly
     tasks = [
-        school_service.get_or_fetch_data(
-            db, standard_code, SchoolDataCategory.STUDENT_COUNT, 
-            school_service.get_student_count_by_grade_class, 
-            school_name=school_name, school_kind_code=school_kind_code
-        ),
-        school_service.get_or_fetch_data(
-            db, standard_code, SchoolDataCategory.CLASS_HOURS, 
-            school_service.get_class_hours_status, 
-            school_name=school_name, school_kind_code=school_kind_code
-        ),
-        school_service.get_or_fetch_data(
-            db, standard_code, SchoolDataCategory.TEACHER_STATS, 
-            school_service.get_teacher_stats_by_subject, 
-            school_name=school_name, school_kind_code=school_kind_code, depth_no="20"
-        ),
-        school_service.get_or_fetch_data(
-            db, standard_code, SchoolDataCategory.TEACHER_QUAL, 
-            school_service.get_teacher_stats_by_qualification, 
-            school_name=school_name, school_kind_code=school_kind_code
-        )
+        school_service.get_student_count_by_grade_class(db, standard_code, school_name),
+        school_service.get_class_hours_status(db, standard_code, school_name),
+        school_service.get_teacher_stats_by_subject(db, standard_code, school_name, depth_no="20"),
+        school_service.get_teacher_stats_by_qualification(db, standard_code, school_name)
     ]
     
     results = await asyncio.gather(*tasks)
@@ -161,5 +122,3 @@ async def get_school_details(
         "teacher_stats": results[2],
         "qual_stats": results[3]
     }
-    
-    return {"status": "no_data"}

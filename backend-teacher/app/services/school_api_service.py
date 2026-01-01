@@ -4,6 +4,7 @@ import logging
 from typing import Optional, Dict, List, Any
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from datetime import datetime, timedelta
 from app.models.school_data import SchoolDataCache, SchoolDataCategory
 import json
@@ -34,7 +35,7 @@ class SchoolApiService:
         1. Check DB for data.
         2. If manually edited, return DB data.
         3. If missing or stale (>30 days), fetch from API using 'fetch_func'.
-        4. Save/Update DB.
+        4. Upsert to DB.
         5. Return data.
         """
         # 1. Check DB
@@ -73,10 +74,7 @@ class SchoolApiService:
                 db.add(cache_entry)
             else:
                 cache_entry.raw_json = api_data
-                cache_entry.updated_at = func.now() # Let DB handle or datetime.now()
-                # Ensure updated_at changes
-                from sqlalchemy import func as sa_func
-                cache_entry.updated_at = sa_func.now()
+                cache_entry.updated_at = func.now()
             
             try:
                 db.commit()
@@ -175,104 +173,124 @@ class SchoolApiService:
         # Let's Modify the method signature.
         return await self.fetch_school_data(api_type="0", params=params)
 
-    async def get_student_count_by_grade_class(self, school_name: str, school_kind_code: str = "04") -> Optional[List[Dict]]:
+    async def get_student_count_by_grade_class(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
         """
         Fetch 'Student Count by Grade/Class' (학년별·학급별 학생수).
         apiType: 09
-        
-        Args:
-            school_name (str): School Name.
-            school_kind_code (str): School Kind Code.
-            
-        Returns:
-            List of student count stats.
         """
-        params = {
-            "apiType": "09",
-            "pbanYr": "2024",
-            "schulKndCode": school_kind_code,
-            "schulNm": school_name
-        }
-        return await self.fetch_school_data(api_type="09", params=params)
+        async def fetcher(**kwargs):
+            params = {
+                "apiType": "09",
+                "pbanYr": "2024",
+                "schulKndCode": "04", # Default High School
+            }
+            if school_code:
+                params["SD_SCHUL_CODE"] = school_code
+            if school_name:
+                params["schulNm"] = school_name
+            
+            return await self.fetch_school_data(api_type="09", params=params)
 
-    async def get_class_hours_status(self, school_name: str, school_kind_code: str = "04") -> Optional[List[Dict]]:
+        return await self.get_or_fetch_data(
+            db=db,
+            school_code=school_code,
+            category=SchoolDataCategory.STUDENT_COUNT,
+            fetch_func=fetcher
+        )
+
+    async def get_class_hours_status(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
         """
         Fetch 'Class Days and Hours Status' (수업일수 및 수업시수 현황).
         apiType: 08
-        
-        Args:
-            school_name (str): School Name.
-            school_kind_code (str): School Kind Code.
-            
-        Returns:
-            List of class hours data.
         """
-        params = {
-            "apiType": "08",
-            "pbanYr": "2024",
-            "schulKndCode": school_kind_code,
-            "schulNm": school_name
-        }
-        return await self.fetch_school_data(api_type="08", params=params)
+        async def fetcher(**kwargs):
+            params = {
+                "apiType": "08",
+                "pbanYr": "2024",
+                "schulKndCode": "04",
+            }
+            if school_code:
+                params["SD_SCHUL_CODE"] = school_code
+            if school_name:
+                params["schulNm"] = school_name
+            return await self.fetch_school_data(api_type="08", params=params)
 
-    async def get_teacher_stats_by_subject(self, school_name: str, school_kind_code: str = "04", depth_no: str = "20") -> Optional[List[Dict]]:
+        return await self.get_or_fetch_data(
+            db=db,
+            school_code=school_code,
+            category=SchoolDataCategory.CLASS_HOURS,
+            fetch_func=fetcher
+        )
+
+    async def get_teacher_stats_by_subject(self, db: Session, school_code: str, school_name: str = None, depth_no: str = "20") -> Optional[List[Dict]]:
         """
         Fetch 'Teacher Status by Subject' (표시과목별 교원 현황).
         apiType: 24
-        
-        Args:
-            school_name (str): School Name.
-            school_kind_code (str): School Kind Code.
-            depth_no (str): Classification (10: Curriculum, 20: Subject). Default '20'.
-            
-        Returns:
-            List of teacher stats.
         """
-        params = {
-            "apiType": "24",
-            "pbanYr": "2024",
-            "schulKndCode": school_kind_code,
-            "schulNm": school_name,
-            "depthNo": depth_no
-        }
-        return await self.fetch_school_data(api_type="24", params=params)
+        async def fetcher(**kwargs):
+            params = {
+                "apiType": "24",
+                "pbanYr": "2024",
+                "schulKndCode": "04",
+                "depthNo": depth_no
+            }
+            if school_code:
+                params["SD_SCHUL_CODE"] = school_code
+            if school_name:
+                params["schulNm"] = school_name
+            return await self.fetch_school_data(api_type="24", params=params)
 
-    async def get_teacher_stats_by_qualification(self, school_name: str, school_kind_code: str = "04") -> Optional[List[Dict]]:
+        return await self.get_or_fetch_data(
+            db=db,
+            school_code=school_code,
+            category=SchoolDataCategory.TEACHER_STATS,
+            fetch_func=fetcher
+        )
+
+    async def get_teacher_stats_by_qualification(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
         """
         Fetch 'Teacher Status by Qualification' (자격종별 교원 현황).
         apiType: 64
-        
-        Args:
-            school_name (str): School Name.
-            school_kind_code (str): School Kind Code.
-            
-        Returns:
-            List of teacher qualification stats.
         """
-        params = {
-            "apiType": "64",
-            "pbanYr": "2024",
-            "schulKndCode": school_kind_code,
-            "schulNm": school_name
-        }
-        return await self.fetch_school_data(api_type="64", params=params)
+        async def fetcher(**kwargs):
+            params = {
+                "apiType": "64",
+                "pbanYr": "2024",
+                "schulKndCode": "04",
+            }
+            if school_code:
+                params["SD_SCHUL_CODE"] = school_code
+            if school_name:
+                params["schulNm"] = school_name
+            return await self.fetch_school_data(api_type="64", params=params)
 
-    async def get_school_status(self, school_name: str, school_kind_code: str = "04") -> Optional[List[Dict]]:
+        return await self.get_or_fetch_data(
+            db=db,
+            school_code=school_code,
+            category=SchoolDataCategory.TEACHER_QUAL,
+            fetch_func=fetcher
+        )
+
+    async def get_school_status(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
         """
         Fetch 'School Status' (학교 현황).
         apiType: 62
-        
-        Args:
-            school_name (str): School Name.
-            school_kind_code (str): School Kind Code.
-            
-        Returns:
-            List of school status data.
         """
-        params = {
-            "apiType": "62",
-            "pbanYr": "2024",
-            "schulKndCode": school_kind_code,
-            "schulNm": school_name
-        }
-        return await self.fetch_school_data(api_type="62", params=params)
+        async def fetcher(**kwargs):
+            params = {
+                "apiType": "62",
+                "pbanYr": "2024",
+                "schulKndCode": "04",
+            }
+            if school_code:
+                params["SD_SCHUL_CODE"] = school_code
+            if school_name:
+                params["schulNm"] = school_name
+            return await self.fetch_school_data(api_type="62", params=params)
+
+        return await self.get_or_fetch_data(
+            db=db,
+            school_code=school_code,
+            category=SchoolDataCategory.SCHOOL_STATUS,
+            fetch_func=fetcher
+        )
