@@ -268,9 +268,10 @@ if ocr:
 if check_router:
     app.include_router(check_router, tags=["세특 점검"])
 
-from app.api.endpoints import school_data, wizard, school_search, school_sync
+from app.api.endpoints import school_data, wizard, school_search, school_sync, wizard_automation
 app.include_router(school_data.router, prefix="/api/school-data", tags=["학교 설정"])
 app.include_router(wizard.router, prefix="/api/wizard", tags=["학교 설정 마법사"])
+app.include_router(wizard_automation.router, prefix="/api/wizard", tags=["학교 설정 마법사 (자동화)"])
 app.include_router(school_search.router, prefix="/api/school-search", tags=["학교 검색"])
 app.include_router(school_sync.router, prefix="/api/school-search", tags=["학교 데이터 동기화"])
 
