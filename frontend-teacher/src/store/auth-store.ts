@@ -21,7 +21,7 @@ interface AuthState {
     isLoading: boolean
     login: (token: string, user: User) => void
     logout: () => void
-    fetchUser: () => Promise<void>
+    fetchUser: () => Promise<User | null>
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -58,13 +58,16 @@ export const useAuthStore = create<AuthState>((set) => ({
                 set({ user: userData, isAuthenticated: true })
                 // Update local storage
                 localStorage.setItem('userInfo', JSON.stringify(userData))
+                return userData
             } else {
                 set({ user: null, isAuthenticated: false })
+                return null
             }
         } catch (error) {
             console.error("Failed to fetch user:", error)
             // If 401, maybe logout? For now just keep local state or reset if critical.
             // set({ user: null, isAuthenticated: false }) 
+            return null
         } finally {
             set({ isLoading: false })
         }
