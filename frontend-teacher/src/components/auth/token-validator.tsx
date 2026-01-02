@@ -14,9 +14,10 @@ export default function TokenValidator() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    
+
     // 공개 페이지는 검증하지 않음
-    if (isPublicPath(pathname)) return
+    // 공개 페이지라도 개발 환경 토큰 초기화 로직은 실행해야 함
+    // if (isPublicPath(pathname)) return
 
     // 보호된 페이지는 ProtectedRoute에서 처리하므로 여기서는 리다이렉트하지 않음
     // ProtectedRoute에서 모달을 표시하고 사용자 확인 후 리다이렉트 처리
@@ -25,7 +26,7 @@ export default function TokenValidator() {
     const validateTokenInBackground = async () => {
       const token = getToken()
       const userInfo = localStorage.getItem('userInfo')
-      
+
       // 토큰이 없으면 ProtectedRoute에서 처리하므로 여기서는 리다이렉트하지 않음
       if (!token || !userInfo) {
         // ProtectedRoute에서 모달을 표시하고 처리하므로 여기서는 아무것도 하지 않음
@@ -36,25 +37,28 @@ export default function TokenValidator() {
       const isDevelopment = process.env.NODE_ENV === 'development'
       const hasLoggedIn = sessionStorage.getItem('has_logged_in') === 'true'
       const shouldClearToken = process.env.NEXT_PUBLIC_CLEAR_TOKEN_ON_START !== 'false' && isDevelopment && !hasLoggedIn
-      
+
       if (shouldClearToken) {
         console.log('개발 모드: 토큰 초기화 (깨끗한 상태로 시작)')
         await logout()
-        
+
         // ProtectedRoute에서 모달을 표시하고 처리하므로 여기서는 리다이렉트하지 않음
         // 대신 인증 상태 변경 이벤트만 발생시킴
         window.dispatchEvent(new Event('authStateChange'))
         return
       }
 
+      // 공개 페이지는 검증하지 않음 (초기화 로직 이후에 체크)
+      if (isPublicPath(pathname)) return
+
       // 토큰 유효성 검증 (백그라운드에서 비동기로 수행)
       try {
         const isValid = await validateToken(token)
-        
+
         if (!isValid) {
           console.log('토큰이 유효하지 않습니다. 자동 로그아웃합니다.')
           await logout()
-          
+
           // ProtectedRoute에서 모달을 표시하고 처리하므로 여기서는 리다이렉트하지 않음
           // 대신 인증 상태 변경 이벤트만 발생시킴
           window.dispatchEvent(new Event('authStateChange'))
