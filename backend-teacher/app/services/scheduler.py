@@ -106,6 +106,11 @@ class AutoScheduler:
         # 4. Initialize Domains
         # Every group starts with ALL slots, minus static constraints (Busy sets)
         print("   🔍 Initializing Domains...")
+        print(f"   [DEBUG] Teacher Busy Size: {len(self.teacher_busy)}")
+        # sample busy
+        if self.teacher_busy:
+            print(f"   [DEBUG] Sample Busy: {list(self.teacher_busy)[0]}")
+            
         all_slots = [(d, p) for d in self.valid_days for p in self.valid_periods]
         
         for gid in active_group_ids:
@@ -120,33 +125,44 @@ class AutoScheduler:
             self.domains[gid] = valid_slots
             # Shuffle domain to add randomness (avoid bias)
             random.shuffle(self.domains[gid])
+            
+            # debug_msg = f"Group {gid} (Teacher {group.teacher_id}) Domain Size: {len(valid_slots)}"
+            # print(f"   [DEBUG] {debug_msg}")
+            
+            # with open("debug_info.txt", "a", encoding="utf-8") as df:
+            #     df.write(f"Teacher Busy Size: {len(self.teacher_busy)}\n")
+            #     if self.teacher_busy:
+            #        df.write(f"Sample Busy: {list(self.teacher_busy)[0]}\n")
+            #     df.write(f"{debug_msg}\n")
+                
+            if len(valid_slots) == 0:
+                 pass # print(f"   [DEBUG] Group {gid} has NO valid slots! Check Constraints.")
 
         # 5. Solve (CSP Backtracking)
         print("   🧩 Starting Solver (MRV + Forward Checking)...")
-        # We pass a list of "Virtual Variables". 
-        # Since a group needs N periods, we can think of N distinct variables.
-        # But efficiently: We just need to pick *a* group that needs credit, assign 1 slot, and recurse.
         
-        schedule_stack = [] # To track what we assigned for backtracking
+        schedule_stack = []
         
         if self._solve(schedule_stack):
             print("   ✅ Solution Found!")
+            # Persist to DB
+            self.db.bulk_save_objects(self.created_blocks)
+            self.db.commit()
         else:
             print("   ⚠️  No Full Solution Found (Partial Saved)")
+            # Partial save? Maybe or maybe not. 
+            # For now, save what we have for debugging/partial results.
+            self.db.bulk_save_objects(self.created_blocks)
+            self.db.commit()
 
         return self.created_blocks
 
     def _solve(self, schedule_stack) -> bool:
         # Check Timeout
         if time.time() - self.start_time > self.time_limit:
-            # raise TimeoutError("Time limit exceeded") # Don't raise, just stop and return partial
             return False
 
-        # 1. Goal Test: Are we done?
-        # Check if any group still needs credits
-        # Find group with MINIMUM Remaining Values in its domain (MRV)
-        # But we only care about groups that need credits > 0
-        
+        # 1. Goal Test
         candidate = None
         min_domain_size = float('inf')
         
@@ -157,12 +173,9 @@ class AutoScheduler:
             
         # MRV Heuristic
         for g_id in pending_groups:
-            # Effective domain size? 
-            # We already track self.domains[g_id]. check length.
             d_size = len(self.domains[g_id])
             if d_size == 0:
-                return False # Dead end (needed credit but no slots)
-                
+                return False 
             if d_size < min_domain_size:
                 min_domain_size = d_size
                 candidate = g_id
@@ -173,23 +186,20 @@ class AutoScheduler:
         group = self.all_groups[candidate]
         req_room = group.subject.required_facility_id if group.subject else None
         
-        # 2. Select Value (Slot) from Domain
-        # LCV (Least Constraining Value) could go here. For now, sequential/random from domain.
-        # Important: domain contains "Potentially Valid" slots.
-        # But dynamic constraints (Subject Adjacency) might rule them out NOW.
-        
-        # Copy domain to iterate safety, or just iterate
-        # We need to try slots.
-        
         for day, period in self.domains[candidate]:
             # Dynamic Check: Adjacency / Max Daily
             if not self._is_dynamically_valid(group, day, period):
+                # with open("debug_info.txt", "a", encoding="utf-8") as df:
+                #     df.write(f"[Rejection] G{group.id} {day} {period} Dynamic Fail\n")
                 continue
                 
             # 3. Assign
             # Mark busy
             self._mark_busy(group, day, period, req_room)
             self.remaining_credits[candidate] -= 1
+            
+            # with open("debug_info.txt", "a", encoding="utf-8") as df:
+            #     df.write(f"[Assign] G{group.id} {day} {period} Remaining: {self.remaining_credits[candidate]}\n")
             
             new_block = LectureBlock(
                 group_id=group.id, day=day, period=period, 
@@ -198,6 +208,7 @@ class AutoScheduler:
             self.created_blocks.append(new_block)
             
             # Forward Checking: Prune neighbors
+            # ... (unchanged)
             # We must remove (day, period) from all neighbors' domains
             pruned_history = [] # List of (neighbor_id, val)
             viable = True
