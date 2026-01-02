@@ -8,6 +8,7 @@ from sqlalchemy import func
 from datetime import datetime, timedelta
 from app.models.school_data import SchoolDataCache, SchoolDataCategory
 import json
+from app.models.school_cache import SchoolCache
 
 # Ensure env vars are loaded
 load_dotenv()
@@ -28,6 +29,7 @@ class SchoolApiService:
         school_code: str, 
         category: SchoolDataCategory, 
         fetch_func, 
+        school_name: str = None,
         **fetch_kwargs
     ) -> Optional[List[Dict]]:
         """
@@ -64,6 +66,17 @@ class SchoolApiService:
         
         if api_data is not None:
             # 4. Upsert
+            # 4.0 Ensure Parent SchoolCache Exists
+            parent = db.query(SchoolCache).filter(SchoolCache.standard_code == school_code).first()
+            if not parent:
+                parent = SchoolCache(
+                    standard_code=school_code,
+                    name=school_name if school_name else "Unknown School",
+                    schul_knd_code="04" # Default High School
+                )
+                db.add(parent)
+                db.flush()
+
             if not cache_entry:
                 cache_entry = SchoolDataCache(
                     school_code=school_code,
@@ -195,7 +208,8 @@ class SchoolApiService:
             db=db,
             school_code=school_code,
             category=SchoolDataCategory.STUDENT_COUNT,
-            fetch_func=fetcher
+            fetch_func=fetcher,
+            school_name=school_name
         )
 
     async def get_class_hours_status(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
@@ -219,7 +233,8 @@ class SchoolApiService:
             db=db,
             school_code=school_code,
             category=SchoolDataCategory.CLASS_HOURS,
-            fetch_func=fetcher
+            fetch_func=fetcher,
+            school_name=school_name
         )
 
     async def get_teacher_stats_by_subject(self, db: Session, school_code: str, school_name: str = None, depth_no: str = "20") -> Optional[List[Dict]]:
@@ -244,7 +259,8 @@ class SchoolApiService:
             db=db,
             school_code=school_code,
             category=SchoolDataCategory.TEACHER_STATS,
-            fetch_func=fetcher
+            fetch_func=fetcher,
+            school_name=school_name
         )
 
     async def get_teacher_stats_by_qualification(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
@@ -268,7 +284,8 @@ class SchoolApiService:
             db=db,
             school_code=school_code,
             category=SchoolDataCategory.TEACHER_QUAL,
-            fetch_func=fetcher
+            fetch_func=fetcher,
+            school_name=school_name
         )
 
     async def get_school_status(self, db: Session, school_code: str, school_name: str = None) -> Optional[List[Dict]]:
@@ -292,5 +309,6 @@ class SchoolApiService:
             db=db,
             school_code=school_code,
             category=SchoolDataCategory.SCHOOL_STATUS,
-            fetch_func=fetcher
+            fetch_func=fetcher,
+            school_name=school_name
         )
