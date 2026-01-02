@@ -93,7 +93,22 @@ async def update_current_user(
         # Update User's Teacher Record
         from app.models.existing_db import Teacher
         teacher = db.query(Teacher).filter(Teacher.user_id == user.id).first()
-        if teacher:
+        
+        if not teacher:
+            # Auto-create Teacher record if missing (Resilience)
+            import uuid
+            new_teacher_number = f"T-{uuid.uuid4().hex[:8]}"
+            teacher = Teacher(
+                user_id=user.id,
+                teacher_number=new_teacher_number,
+                name=user.name,
+                position="교과", # Default
+                school_code=user_update.school_code
+            )
+            db.add(teacher)
+            db.commit()
+            db.refresh(teacher)
+        else:
             teacher.school_code = user_update.school_code
             # Also background fetch stats? (Future implementation as per plan)
             # For now just save.
