@@ -88,6 +88,7 @@ async def update_current_user(
     # To be safe, let's update school info FIRST or AFTER.
     
     # 2. Update School Info (if provided)
+    from sqlalchemy.orm import joinedload # Import joinedload
     if user_update.school_code:
         # Update User's Teacher Record
         from app.models.existing_db import Teacher
