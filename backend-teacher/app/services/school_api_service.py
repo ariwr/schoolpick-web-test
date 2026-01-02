@@ -153,7 +153,9 @@ class SchoolApiService:
                     logger.error(f"API Request Failed: {response.status_code}")
                     return None
         except Exception as e:
+            import traceback
             logger.error(f"Error fetching school data: {str(e)}")
+            logger.error(traceback.format_exc())
             return None
 
     async def get_school_basic_info(self, school_kind_code: str = "04", sido_code: Optional[str] = None, sgg_code: Optional[str] = None, school_name: Optional[str] = None) -> Optional[List[Dict]]:
