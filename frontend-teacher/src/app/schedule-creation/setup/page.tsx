@@ -25,6 +25,7 @@ function SchoolDataWizardContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const isEditMode = searchParams.get('mode') === 'edit';
+    const isNewMode = searchParams.get('mode') === 'new';
     const [isLoading, setIsLoading] = React.useState(true);
 
     // Auth Check & Check for Existing Data
@@ -37,12 +38,20 @@ function SchoolDataWizardContent() {
                 return;
             }
 
+            // 2. New Mode Check: Explicitly start fresh
+            if (isNewMode) {
+                resetWizard();
+                setIsLoading(false);
+                return;
+            }
+
             try {
-                // 2. Check for existing data in Backend
+                // 3. Check for existing data in Backend
                 // Always try to load first to see if we have data
                 await loadFromBackend();
 
-                const hasData = !!useWizardStore.getState().schoolBasicInfo;
+                const state = useWizardStore.getState();
+                const hasData = !!state.schoolBasicInfo;
 
                 // If we have data and user is NOT explicitly trying to edit,
                 // redirect to the Schedule Creation (Timetable) page directly.
@@ -61,13 +70,15 @@ function SchoolDataWizardContent() {
             } catch (error) {
                 console.error("Failed to check wizard status:", error);
                 // If load fails (e.g. 500 or 404), safely default to showing the wizard (possibly empty)
+                if (!isEditMode) resetWizard();
             } finally {
                 setIsLoading(false);
             }
         };
 
+        // Only run once on mount (or when critical params change)
         initWizard();
-    }, [isEditMode, resetWizard, loadFromBackend, router]);
+    }, [isEditMode, isNewMode, resetWizard, loadFromBackend, router]);
 
     const handleStepClick = (stepNumber: number) => {
         if (stepNumber === currentStep) return;

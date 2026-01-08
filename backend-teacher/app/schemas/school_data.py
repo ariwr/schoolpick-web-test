@@ -89,7 +89,7 @@ class SubjectCreate(BaseModel):
 
 class SubjectResponse(BaseModel):
     id: int
-    name: str
+    sbjt_nm: str
     code: Optional[str] = None
     department_id: Optional[int] = None
     department: Optional[Department] = None

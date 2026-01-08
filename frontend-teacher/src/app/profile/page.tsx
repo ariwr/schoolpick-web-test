@@ -24,12 +24,13 @@ export default function ProfilePage() {
         fetchUser()
     }, [])
 
-    const handleSchoolSelect = async (schoolCode: string) => {
+    const handleSchoolSelect = async (schoolCode: string, schoolName: string) => {
         try {
             setIsLoading(true)
             // 1. Call Update API to set school_code
             await apiClient.put("/api/users/me", {
-                school_code: schoolCode
+                school_code: schoolCode,
+                school_name: schoolName
             })
 
             // 2. Refresh user to get full school info (including name/kind)

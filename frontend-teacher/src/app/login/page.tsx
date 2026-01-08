@@ -73,7 +73,8 @@ export default function LoginPage() {
         // 로그인 성공 플래그 설정 (개발 환경에서 토큰 유지용)
         sessionStorage.setItem('has_logged_in', 'true');
 
-        // 사용자 정보 조회 (선택사항)
+        // 사용자 정보 조회 후 리디렉션 로직 개선
+        let userData: any = null;
         try {
           const userController = new AbortController();
           const userTimeoutId = setTimeout(() => userController.abort(), 10000);
@@ -89,17 +90,11 @@ export default function LoginPage() {
           clearTimeout(userTimeoutId);
 
           if (userResponse.ok) {
-            const userData = await userResponse.json();
+            userData = await userResponse.json();
             localStorage.setItem('userInfo', JSON.stringify(userData));
-          } else {
-            // 응답은 받았지만 오류 상태인 경우
-            const errorData = await userResponse.json().catch(() => ({ detail: '알 수 없는 오류' }));
-            console.error('사용자 정보 조회 실패:', userResponse.status, errorData);
           }
         } catch (err) {
-          // 네트워크 오류 또는 기타 오류
           console.error('사용자 정보 조회 오류:', err);
-          // 사용자 정보 조회 실패는 치명적이지 않으므로 로그만 남기고 계속 진행
         }
 
         // 헤더에 인증 상태 변경 알림

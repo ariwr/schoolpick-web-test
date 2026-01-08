@@ -35,8 +35,18 @@ interface WizardState {
     // 완료 상태
     wizardCompleted: boolean;
 
+    // Preview Data State (for Data Verification Modal)
+    previewData: {
+        departments: DepartmentInfo[];
+        subjects: SubjectInfo[];
+    } | null;
+
     // 액션
     setCurrentStep: (step: number) => void;
+
+    setPreviewData: (data: { departments: DepartmentInfo[]; subjects: SubjectInfo[] } | null) => void;
+    applyPreviewData: () => void;
+
     nextStep: () => void;
     prevStep: () => void;
 
@@ -64,7 +74,23 @@ interface WizardState {
     // Backend Integration
     saveToBackend: () => Promise<void>;
     loadFromBackend: () => Promise<void>;
+
+    // Auto-Populate Logic (Backend-Driven)
+    isLoadingData: boolean;
+    autoPopulate: (schoolCode: string, schoolName: string) => Promise<void>;
 }
+
+// Helper to derive category from name (Simple heuristic)
+const deriveCategory = (name: string): any => {
+    if (["국어", "문학", "화법", "작문", "언어", "매체"].some(k => name.includes(k))) return "국어";
+    if (["수학", "기하", "미적분", "확률", "통계"].some(k => name.includes(k))) return "수학";
+    if (["영어", "외국어"].some(k => name.includes(k))) return "영어";
+    if (["사회", "역사", "도덕", "윤리", "지리", "과학", "물리", "화학", "생물", "지구"].some(k => name.includes(k))) return "탐구";
+    if (["체육", "음악", "미술", "예술"].some(k => name.includes(k))) return "체육예술";
+    if (["기술", "가정", "정보", "한문", "교양", "중국어", "일본어"].some(k => name.includes(k))) return "생활교양";
+    if (["전문"].some(k => name.includes(k))) return "전문교과";
+    return "창체";
+};
 
 export const useWizardStore = create<WizardState>()(
     persist(
@@ -76,8 +102,21 @@ export const useWizardStore = create<WizardState>()(
             teacherTimeOffs: [],
             blockGroups: [],
             wizardCompleted: false,
+            isLoadingData: false,
+            previewData: null,
 
             setCurrentStep: (step) => set({ currentStep: step }),
+
+            setPreviewData: (data) => set({ previewData: data }),
+            applyPreviewData: () => set((state) => {
+                if (!state.previewData) return {};
+                return {
+                    departments: state.previewData.departments,
+                    subjects: state.previewData.subjects,
+                    previewData: null // Clear preview after applying
+                };
+            }),
+
             nextStep: () => set((state) => ({ currentStep: Math.min(state.currentStep + 1, 5) })),
             prevStep: () => set((state) => ({ currentStep: Math.max(state.currentStep - 1, 1) })),
 
@@ -186,8 +225,86 @@ export const useWizardStore = create<WizardState>()(
                 subjects: [],
                 teacherTimeOffs: [],
                 blockGroups: [],
-                wizardCompleted: false
+                wizardCompleted: false,
+                isLoadingData: false // Reset loading
             }),
+
+            autoPopulate: async (schoolCode, schoolName) => {
+                set({ isLoadingData: true });
+                try {
+                    const params = new URLSearchParams({
+                        school_code: schoolCode,
+                        school_name: schoolName
+                    });
+                    // FIX: URL matching backend endpoint
+                    const response = await api.post<any>(`/api/wizard/auto-populate-full?${params.toString()}`, {});
+
+                    const data = response;
+                    if (!data) throw new Error("No data received");
+
+                    // 1. Map Teachers to Departments
+                    const rawTeachers = data.teachers || [];
+                    const rawDepts = data.departments || [];
+
+                    const newDepts: DepartmentInfo[] = rawDepts.map((d: any, idx: number) => {
+                        const deptName = d.name;
+                        // Backend: department_name (snake_case from Pydantic)
+                        const relatedTeachers = rawTeachers.filter((t: any) => t.department_name === deptName);
+
+                        const mappedTeachers: Teacher[] = relatedTeachers.map((t: any, tIdx: number) => ({
+                            id: `auto-t-${idx}-${tIdx}-${Date.now()}`,
+                            name: t.name,
+                            subjectId: deptName,
+                            maxHoursPerWeek: t.max_hours_per_week || 16 // FIX: snake_case from backend
+                        }));
+
+                        return {
+                            id: `dept-auto-${idx}-${Date.now()}`,
+                            name: deptName,
+                            category: deriveCategory(deptName),
+                            teacherCount: mappedTeachers.length || 1,
+                            teachers: mappedTeachers,
+                            defaultHours: 16
+                        };
+                    });
+
+                    // 2. Map Subjects
+                    const rawSubjects = data.subjects || [];
+                    const newSubjects: SubjectInfo[] = rawSubjects.map((s: any, idx: number) => {
+                        // Backend now returns 'sbjt_nm'
+                        const sbjtName = s.sbjt_nm || s.name; // Fallback
+                        const gradeHours = s.grade_hours || {};
+                        return {
+                            id: `subj-auto-${idx}-${Date.now()}`,
+                            sbjt_nm: sbjtName, // Renamed
+                            category: deriveCategory(s.department_name || sbjtName),
+                            gradeCredits: [
+                                { grade: 1, credits: gradeHours["1"] || 3 },
+                                { grade: 2, credits: gradeHours["2"] || 3 },
+                                { grade: 3, credits: gradeHours["3"] || 3 }
+                            ],
+                            slicingOption: undefined
+                        };
+                    });
+
+
+
+                    // Store in Preview Data instead of applying immediately
+                    set({
+                        previewData: {
+                            departments: newDepts,
+                            subjects: newSubjects
+                        },
+                        isLoadingData: false
+                    });
+
+
+                } catch (error) {
+                    console.error("Auto populate failed", error);
+                    set({ isLoadingData: false });
+                    throw error;
+                }
+            },
 
             saveToBackend: async () => {
                 const state = get();
@@ -196,7 +313,7 @@ export const useWizardStore = create<WizardState>()(
                 // Flatten Subjects (SubjectInfo -> Backend Subject rows)
                 const flattenedSubjects = state.subjects.flatMap(s =>
                     s.gradeCredits.map(gc => ({
-                        name: s.name,
+                        sbjt_nm: s.sbjt_nm, // Renamed
                         department_name: s.category, // Assuming category matches Dept Name
                         target_grade: gc.grade,
                         credit_hours: gc.credits,
@@ -209,13 +326,16 @@ export const useWizardStore = create<WizardState>()(
                 const flattenedTeachers = state.departments.flatMap(d =>
                     d.teachers.map(t => ({
                         ...t,
-                        department_name: d.name
+                        department_name: d.name,
+                        temp_id: t.id // Send frontend string ID as temp_id for resolution
                     }))
                 );
 
                 const payload = {
                     school_config: {
-                        school_name: state.schoolBasicInfo.schoolName,
+                        schul_nm: state.schoolBasicInfo.schul_nm, // Renamed
+                        sd_schul_code: state.schoolBasicInfo.sd_schul_code, // New
+                        sido_code: state.schoolBasicInfo.sido_code, // New
                         total_grades: state.schoolBasicInfo.totalGrades,
                         periods_per_day: state.schoolBasicInfo.periodsPerDay,
                         days_per_week: state.schoolBasicInfo.daysPerWeek,
@@ -228,27 +348,8 @@ export const useWizardStore = create<WizardState>()(
                     subjects: flattenedSubjects,
                     teacher_time_offs: state.teacherTimeOffs.flatMap(t =>
                         t.slots.map(s => ({
-                            teacher_id: parseInt(t.teacherId) || 0, // ID might be string like 'dept-123'
-                            // Error: teacherId is string in frontend, int in backend.
-                            // If we use 'name' to identify teacher in TimeOff?
-                            // Backend TimeOff model uses 'teacher_id' (FK).
-                            // If we just saved teachers, we don't know their NEW IDs yet.
-                            // Transactional save issue: TimeOffs refer to teachers not yet committed?
-                            // Actually, save-all handles it by referencing names?
-                            // My backend implementation creates Teachers first, then TimeOffs.
-                            // BUT TimeOff expects 'teacher_id'.
-                            // I need to map 'teacherId' (frontend string) -> 'new_teacher_id' (backend int).
-                            // Complex.
-                            // Workaround: Send TimeOffs with 'teacher_name' and handle in backend?
-                            // Or return ID mapping after saving Teachers?
-
-                            // For MVP, we might skip saving TimeOffs if IDs mismatch.
-                            // Or use 'name' in TimeOff payload? (Need to update schema).
-
-                            // Let's modify payload to include 'teacher_name_ref' for TimeOff?
-                            // Or simplistic: Assume frontend IDs match backend? No, frontend uses 'dept-timestamp'.
-
-                            // I will skip TimeOff mapping for now to avoid breaking save, or try best effort.
+                            teacher_temp_id: t.teacherId, // Use temp_id (string)
+                            teacher_id: undefined, // Let backend resolve
                             day: s.day,
                             period: s.period,
                             reason: s.reason
@@ -257,10 +358,8 @@ export const useWizardStore = create<WizardState>()(
                     block_groups: state.blockGroups
                 };
 
-                // Note: TimeOff saving needs resolvement of IDs. 
-                // Currently, save-all might fail on TimeOffs FK if IDs are non-integers.
-                // I'll filter out TimeOffs with non-int IDs to prevent crash.
-                payload.teacher_time_offs = []; // Disable TimeOff saving temporally to ensure basic data items save.
+                // Re-enabled TimeOff saving
+                // payload.teacher_time_offs = [];
 
                 await api.post('/api/wizard/save-all', payload);
                 // Optionally reload to get new IDs
@@ -302,15 +401,16 @@ export const useWizardStore = create<WizardState>()(
                 // Group by Name to reconstruct SubjectInfo
                 const subjectMap = new Map<string, SubjectInfo>();
                 (data.subjects || []).forEach((s: any) => {
-                    if (!subjectMap.has(s.name)) {
-                        subjectMap.set(s.name, {
+                    const sName = s.sbjt_nm || s.name;
+                    if (!subjectMap.has(sName)) {
+                        subjectMap.set(sName, {
                             id: s.id?.toString(),
-                            name: s.name,
+                            sbjt_nm: sName,
                             category: s.department_name || "General",
                             gradeCredits: []
                         });
                     }
-                    const info = subjectMap.get(s.name)!;
+                    const info = subjectMap.get(sName)!;
                     info.gradeCredits.push({
                         grade: s.target_grade,
                         credits: s.credit_hours

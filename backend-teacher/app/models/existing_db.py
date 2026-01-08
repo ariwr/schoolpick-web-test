@@ -85,7 +85,7 @@ class Subject(Base):
     __tablename__ = "subjects"
     
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False)
+    sbjt_nm = Column(String, nullable=False) # name -> sbjt_nm
     code = Column(String)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"))
     
@@ -239,8 +239,9 @@ class SchoolConfiguration(Base):
     
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True)
-    school_code = Column(String(20), nullable=True) # Linked to cached_schools.standard_code
-    school_name = Column(String(200), nullable=False)
+    sd_schul_code = Column(String(20), nullable=True) # Linked to cached_schools.standard_code
+    schul_nm = Column(String(200), nullable=False)
+    sido_code = Column(String(10), nullable=True) # New field for API alignment
     total_grades = Column(Integer, default=3)
     periods_per_day = Column(Integer, default=7)
     days_per_week = Column(Integer, default=5)

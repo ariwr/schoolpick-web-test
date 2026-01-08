@@ -54,7 +54,7 @@ function UnassignedCardItem({ card }: { card: UnassignedCard }) {
                         </span>
                     </div>
                     <div className="font-bold text-sm text-gray-900 truncate">
-                        {subject.name}
+                        {subject.sbjt_nm}
                     </div>
                     {card.slicingOption && (
                         <div className="mt-1">

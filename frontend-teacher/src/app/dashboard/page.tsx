@@ -20,6 +20,7 @@ interface User {
   name: string;
   email: string;
   user_type: string;
+  has_school_config?: boolean;
 }
 
 export default function DashboardPage() {
@@ -95,7 +96,8 @@ function DashboardContent({ user }: { user: User | null }) {
       name: "시간표 생성",
       description: "교육과정과 시간표의 모순을 해결하는 스마트 배정 시스템",
       icon: DocumentArrowDownIcon,
-      href: "/schedule-creation/setup",
+      // Smart Redirection: Go to Wizard unless explicitly configured
+      href: (!user?.has_school_config) ? "/schedule/wizard" : "/schedule-creation/setup",
       color: "bg-indigo-500",
     },
   ];

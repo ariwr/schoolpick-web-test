@@ -6,6 +6,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { SchoolSearchCombobox } from "@/components/profile/school-search-combobox"
+import { apiClient } from "@/lib/api-client"
+
 export default function RegisterPage() {
   const router = useRouter();
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
@@ -18,17 +22,25 @@ export default function RegisterPage() {
     position: '교과',
     hireDate: '',
     isHomeroomTeacher: false,
-    certificationNumber: ''
+    certificationNumber: '',
+    schoolCode: '',
+    schoolName: ''
   });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  const handleSchoolSelect = (schoolCode: string, schoolName: string) => {
+    setFormData(prev => ({ ...prev, schoolCode, schoolName }));
+    setIsSearchOpen(false);
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     const checked = (e.target as HTMLInputElement).checked;
-    
+
     setFormData(prev => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value
@@ -56,7 +68,7 @@ export default function RegisterPage() {
 
     try {
       console.log('회원가입 요청 시작:', `${API_BASE}/api/auth/register`);
-      
+
       // 먼저 서버 연결 확인
       try {
         const healthCheck = await fetch(`${API_BASE}/health`, {
@@ -77,17 +89,17 @@ export default function RegisterPage() {
         }
         return;
       }
-      
+
       // 백엔드 API 호출 (60초 타임아웃 설정)
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 60000); // 60초 타임아웃
-      
+
       console.log('회원가입 데이터 전송:', {
         email: formData.email,
         name: formData.name,
         phone: formData.phone
       });
-      
+
       const response = await fetch(`${API_BASE}/api/auth/register`, {
         method: 'POST',
         headers: {
@@ -102,11 +114,12 @@ export default function RegisterPage() {
           position: formData.position,
           hire_date: formData.hireDate || null,
           is_homeroom_teacher: formData.isHomeroomTeacher,
-          certification_number: formData.certificationNumber || null
+          certification_number: formData.certificationNumber || null,
+          school_code: formData.schoolCode || null, // Optional
         }),
         signal: controller.signal,
       });
-      
+
       clearTimeout(timeoutId);
       console.log('응답 받음:', response.status, response.statusText);
 
@@ -126,7 +139,7 @@ export default function RegisterPage() {
       } else {
         // 오류 메시지 처리
         let errorMessage = '';
-        
+
         if (data && data.detail) {
           // FastAPI 검증 오류는 detail이 배열로 반환됨
           if (Array.isArray(data.detail)) {
@@ -146,16 +159,16 @@ export default function RegisterPage() {
             errorMessage = JSON.stringify(data.detail);
           }
         }
-        
+
         if (!errorMessage) {
           // detail이 없으면 다른 방법 시도
           let text = '';
           try {
             text = await responseClone.text();
-          } catch (_) {}
+          } catch (_) { }
           errorMessage = text || `회원가입에 실패했습니다. (status ${response.status})`;
         }
-        
+
         setError(errorMessage);
       }
     } catch (error: any) {
@@ -187,12 +200,12 @@ export default function RegisterPage() {
         {/* 회원가입 폼 */}
         <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-godding-card-border p-8">
           <h2 className="text-2xl font-semibold text-godding-text-primary text-center mb-8">회원가입</h2>
-          
+
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* 기본 정보 섹션 */}
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-godding-text-primary border-b pb-2">기본 정보</h3>
-              
+
               {/* 이메일 */}
               <div className="space-y-2">
                 <label htmlFor="email" className="text-sm font-medium text-godding-text-primary">
@@ -318,8 +331,42 @@ export default function RegisterPage() {
             {/* 교사 정보 섹션 */}
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-godding-text-primary border-b pb-2">교사 정보</h3>
-              
+
               {/* 학교 이름 입력은 DB 스키마에 없어 폼에서 제거 */}
+
+              {/* 학교 정보 (선택) */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-godding-text-primary">
+                  소속 학교
+                </label>
+                {formData.schoolName ? (
+                  <div className="flex items-center justify-between p-3 border rounded-lg bg-slate-50">
+                    <span className="font-medium">{formData.schoolName}</span>
+                    <Button variant="ghost" size="sm" onClick={() => setFormData(prev => ({ ...prev, schoolName: '', schoolCode: '' }))}>
+                      변경
+                    </Button>
+                  </div>
+                ) : (
+                  <Dialog open={isSearchOpen} onOpenChange={setIsSearchOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" type="button" className="w-full justify-start text-muted-foreground">
+                        학교를 검색해주세요
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>학교 검색</DialogTitle>
+                        <DialogDescription>
+                          학교알리미에 등록된 학교명을 검색하세요.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="py-4">
+                        <SchoolSearchCombobox onSelect={handleSchoolSelect} />
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                )}
+              </div>
 
               {/* 직책 */}
               <div className="space-y-2">
@@ -408,8 +455,8 @@ export default function RegisterPage() {
           {/* 로그인 링크 */}
           <div className="mt-6 text-center">
             <span className="text-sm text-godding-text-secondary">이미 계정이 있으신가요? </span>
-            <Link 
-              href="/login" 
+            <Link
+              href="/login"
               className="text-sm text-godding-primary hover:text-godding-primary/80 font-semibold transition-colors"
             >
               로그인

@@ -35,7 +35,8 @@ npm run dev:backend
 cd /Users/hjw/Desktop/Real_Project/heartware_highschool/schoolpick-web
 
 # 배포 스크립트 실행
-./deploy-to-ec2.sh
+# 배포 스크립트 실행 (PowerShell)
+.\deploy-git.ps1
 ```
 
 **스크립트가 자동으로 수행하는 작업:**
@@ -47,13 +48,7 @@ cd /Users/hjw/Desktop/Real_Project/heartware_highschool/schoolpick-web
 6. Nginx 리로드
 7. 헬스체크
 
-### 2.2 프론트엔드만 배포
-
-프론트엔드만 수정한 경우:
-
-```bash
-./deploy-frontend.sh
-```
+프론트엔드만 수정한 경우에도 위 전체 배포 스크립트를 사용하면 됩니다. (`deploy-git.ps1`이 변경사항을 감지하여 처리)
 
 ---
 
@@ -222,7 +217,7 @@ sudo systemctl restart backend-teacher
    └── git add . && git commit -m "메시지" && git push
 
 3. 배포 스크립트 실행
-   └── ./deploy-to-ec2.sh
+   └── .\deploy-git.ps1
 
 4. 웹사이트 확인
    └── https://web.godingpick.com (강력 새로고침)

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from '@/lib/api';
 import { ClassBlock, Conflict, DayOfWeek, Period, Subject, Teacher, UnassignedCard } from '../types/schedule';
-import { MOCK_TEACHERS } from "@/data/mock-data";
+
 
 interface ScheduleState {
     subjects: Subject[];
@@ -91,7 +91,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
 
             const mappedSubjects: Subject[] = subjectsData.map((s: any) => ({
                 id: s.id.toString(),
-                name: s.name,
+                sbjt_nm: s.sbjt_nm,
                 category: s.category || '기타',
                 requiredHours: s.required_hours,
                 color: 'bg-white border-gray-200'

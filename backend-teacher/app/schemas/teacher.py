@@ -14,6 +14,7 @@ class TeacherCreate(BaseModel):
     hire_date: Optional[date] = None
     is_homeroom_teacher: bool = False
     certification_number: Optional[str] = None
+    school_code: Optional[str] = None # Added for registration
     
     @field_validator('password')
     @classmethod

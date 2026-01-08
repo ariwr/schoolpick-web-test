@@ -44,7 +44,7 @@ def save_wizard_data(
         
         # Preserve School Name (if missing in payload)
         existing_config = db.query(SchoolConfiguration).filter(SchoolConfiguration.user_id == user_id).first()
-        fallback_school_name = existing_config.school_name if existing_config else "My School"
+        fallback_school_name = existing_config.schul_nm if existing_config else "My School"
         
         # Delete existing config
         if existing_config: # Optimized check
@@ -127,12 +127,12 @@ def save_wizard_data(
             logger.info(f"Final config_dict keys: {config_dict.keys()}")
 
             # Fallback for school_name
-            final_school_name = config_dict.get('school_name') or fallback_school_name
+            final_school_name = config_dict.get('schul_nm') or fallback_school_name
             # Update dict
-            config_dict['school_name'] = final_school_name
+            config_dict['schul_nm'] = final_school_name
             
             # Explicitly handle school_code (it's in the payload now thanks to schema update)
-            # config_dict already contains 'school_code' if sent from frontend
+            # config_dict already contains 'sd_schul_code' if sent from frontend
 
             new_config = SchoolConfiguration(**config_dict, class_counts=class_counts_json, user_id=user_id)
             db.add(new_config)
@@ -167,6 +167,11 @@ def save_wizard_data(
             dept_map[new_dept.name] = new_dept.id
             
         # Teachers
+        dept_map = {} # name -> id (Wait, redundant? Defined above)
+        # Re-using dept_map from Departments section
+        
+        temp_id_map = {} # temp_id (str) -> db_id (int)
+
         for idx, t_data in enumerate(data.teachers):
             dept_name = t_data.get("department_name") or t_data.get("subjectId") # Frontend might send subjectId as dept name or id
             # Note: Frontend Wizard Store stores 'subjectId' as department ID/Name relation?
@@ -202,6 +207,14 @@ def save_wizard_data(
                 # - is_department_head (removed from code)
             )
             db.add(new_teacher)
+            db.flush() 
+            
+            # Map temp_id if present
+            t_temp_id = t_data.get("temp_id") or t_data.get("id") # Frontend 'id' is likely the temp_id string
+            if t_temp_id and isinstance(t_temp_id, str) and not t_temp_id.isdigit():
+                 temp_id_map[t_temp_id] = new_teacher.id
+                 logger.debug(f"Mapped teacher temp_id {t_temp_id} -> {new_teacher.id}")
+
         
         # Subjects
         for subj_data in data.subjects:
@@ -214,7 +227,7 @@ def save_wizard_data(
 
             # Minimal Subject Creation
             new_subj = Subject(
-                name=subj_data.get("name"),
+                sbjt_nm=subj_data.get("sbjt_nm"),
                 required_hours=subj_data.get("credit_hours", 2),
                 category=subj_data.get("subject_type", "general"),
                 department_id=dept_id,
@@ -229,7 +242,22 @@ def save_wizard_data(
             
         # Time Offs
         for to in data.teacher_time_offs:
-            new_to = TeacherTimeOff(**to.model_dump(), user_id=user_id)
+            # Resolve ID
+            final_teacher_id = to.teacher_id
+            if not final_teacher_id and to.teacher_temp_id:
+                final_teacher_id = temp_id_map.get(to.teacher_temp_id)
+            
+            if not final_teacher_id:
+                logger.warning(f"Skipping TimeOff: Unresolved teacher_id for temp_id {to.teacher_temp_id}")
+                continue
+
+            new_to = TeacherTimeOff(
+                teacher_id=final_teacher_id,
+                day=to.day,
+                period=to.period,
+                reason=to.reason,
+                user_id=user_id
+            )
             db.add(new_to)
             
         # Block Groups
@@ -398,9 +426,40 @@ def get_all_wizard_data(
         d = obj.__dict__.copy()
         d.pop('_sa_instance_state', None)
         return d
+        
+    # [Fix] Populate 'grades' from 'class_counts' JSON for Frontend
+    if config:
+        # Convert SQLAlchemy object to dictionary to modify it safely
+        # But wait, response_model validation runs on the object. 
+        # We can attach 'grades' attribute if it's not present or handled by Pydantic.
+        # But SQLA objects usually don't like ad-hoc attributes if not in model.
+        # Better to return a dict or Pydantic model explicitly.
+        
+        # 1. Parse class_counts
+        import json
+        grades_data = []
+        if config.class_counts:
+            try:
+                # config.class_counts is JSON string: [{"grade": 1, "classCount": 3}, ...]
+                grades_data = json.loads(config.class_counts)
+            except:
+                grades_data = []
+        
+        # 2. Fetch Facilities
+        facilities_db = get_user_records(db, Facility, user_id)
+        facilities_list = [f.name for f in facilities_db]
+        
+        # Create Pydantic model manually to include these fields
+        config_response = SchoolConfigurationResponse(
+            **config.__dict__,
+            grades=grades_data,
+            facilities=facilities_list
+        )
+    else:
+        config_response = None
 
     return WizardDataResponse(
-        school_config=config,
+        school_config=config_response,
         departments=[clean_dict(d) for d in departments], 
         teachers=teacher_list,
         subjects=[clean_dict(s) for s in subjects],

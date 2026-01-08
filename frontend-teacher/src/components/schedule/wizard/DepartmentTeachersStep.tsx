@@ -12,6 +12,7 @@ import { TeacherTagInput } from "@/components/ui/teacher-tag-input";
 import { DepartmentInfo, Teacher, DepartmentCategory } from "@/types/schedule";
 import { apiClient } from "@/lib/api-client";
 import { useAuthStore } from "@/store/auth-store";
+import { DataPreviewModal } from "./DataPreviewModal";
 import { toast } from "sonner";
 
 const DEPARTMENT_CATEGORIES = [
@@ -26,68 +27,29 @@ const DEPARTMENT_CATEGORIES = [
 ] as const;
 
 export function DepartmentTeachersStep() {
-    const { departments, addDepartment, updateDepartment, removeDepartment, schoolBasicInfo, nextStep, prevStep } = useWizardStore();
+    const { departments, addDepartment, updateDepartment, removeDepartment, schoolBasicInfo, nextStep, prevStep, autoPopulate, isLoadingData } = useWizardStore();
     const { user } = useAuthStore();
     const hasAutoFilled = useRef(false);
 
-    // Auto-fill Logic
+    // Auto-fill Logic (Backend-Driven)
     useEffect(() => {
-        const fetchTeacherData = async () => {
+        const triggerAutoPopulate = async () => {
             // Only auto-fill if we have a school code, no departments yet, and haven't run it yet
             if (user?.school_info?.standard_code && departments.length === 0 && !hasAutoFilled.current) {
                 try {
                     hasAutoFilled.current = true; // Mark as run
-
-                    const params = new URLSearchParams({
-                        school_name: user.school_info.name,
-                        school_kind_code: user.school_info.schul_knd_code || "04"
-                    });
-
-                    const { data } = await apiClient.get<any>(`/api/school-search/details/${user.school_info.standard_code}?${params.toString()}`);
-
-                    if (data?.teacher_stats?.length > 0) {
-                        let addedCount = 0;
-                        // Map API data to Departments
-                        // API returns: { SBJCT_NM: "국어", TCHER_CNT: "5", ... }
-                        data.teacher_stats.forEach((item: any) => {
-                            const subjectName = item.SBJCT_NM;
-                            const count = parseInt(item.TCHER_CNT) || 0;
-
-                            if (count > 0 && subjectName !== "소계" && subjectName !== "총계") {
-                                // Simple Category Mapping
-                                let category: DepartmentCategory = "창체";
-                                if (["국어", "문학", "화법", "작문", "언어", "매체"].some(k => subjectName.includes(k))) category = "국어";
-                                else if (["수학", "기하", "미적분", "확률", "통계"].some(k => subjectName.includes(k))) category = "수학";
-                                else if (["영어", "외국어"].some(k => subjectName.includes(k))) category = "영어";
-                                else if (["사회", "역사", "도덕", "윤리", "지리", "과학", "물리", "화학", "생물", "지구"].some(k => subjectName.includes(k))) category = "탐구";
-                                else if (["체육", "음악", "미술", "예술"].some(k => subjectName.includes(k))) category = "체육예술";
-                                else if (["기술", "가정", "정보", "한문", "교양"].some(k => subjectName.includes(k))) category = "생활교양";
-
-                                const newDept: DepartmentInfo = {
-                                    id: `dept-auto-${Date.now()}-${Math.random()}`,
-                                    name: subjectName + "과",
-                                    category: category,
-                                    teacherCount: count,
-                                    teachers: [],
-                                    defaultHours: 16
-                                };
-                                addDepartment(newDept);
-                                addedCount++;
-                            }
-                        });
-
-                        if (addedCount > 0) {
-                            toast.success(`${addedCount}개 교과군 정보를 자동으로 불러왔습니다.`);
-                        }
-                    }
+                    await autoPopulate(user.school_info.standard_code, user.school_info.name);
+                    await autoPopulate(user.school_info.standard_code, user.school_info.name);
+                    toast.info("학교 알리미 데이터를 불러왔습니다. 내용을 확인해주세요.");
                 } catch (e) {
-                    console.error("Dept Auto-fill error:", e);
+                    console.error("Auto-population failed:", e);
+                    toast.error("정보를 불러오는데 실패했습니다.");
                 }
             }
-        }
+        };
 
-        fetchTeacherData();
-    }, [user, departments.length, addDepartment]);
+        triggerAutoPopulate();
+    }, [user, departments.length, autoPopulate]);
 
     const [newDeptName, setNewDeptName] = useState("");
     const [newDeptCategory, setNewDeptCategory] = useState<string>("국어");
@@ -127,6 +89,17 @@ export function DepartmentTeachersStep() {
                 <h2 className="text-2xl font-bold">Step 2: 교과군 및 교사 정보</h2>
                 <p className="text-gray-500 mt-1">교과군을 추가하고 소속 교사 정보를 입력해주세요.</p>
             </div>
+
+            {isLoadingData && (
+                <div className="absolute inset-0 bg-white/50 z-50 flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-2">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                        <p className="text-sm text-gray-500">학교 정보를 불러오는 중입니다...</p>
+                    </div>
+                </div>
+            )}
+
+            <DataPreviewModal />
 
             {/* 교과군 추가 폼 */}
             <Card>

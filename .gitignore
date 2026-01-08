@@ -57,6 +57,7 @@ dist/
 build/
 *.egg
 venv/
+backend-teacher/venv/
 env/
 ENV/
 

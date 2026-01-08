@@ -4,6 +4,7 @@ from sqlalchemy import text
 import bcrypt
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
+from typing import Union
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from app.config import settings
@@ -119,13 +120,29 @@ class AuthService:
             raise credentials_exception
         return {"email": email}
     
-    def update_user(self, user_id: int, user_update: UserUpdate):
+    def update_user(self, user_id: int, user_update: Union[UserUpdate, dict]):
         user = self.db.query(User).filter(User.id == user_id).first()
         if not user:
             return None
         
-        for field, value in user_update.dict(exclude_unset=True).items():
-            setattr(user, field, value)
+        # Converts UserUpdate to dict if needed
+        if hasattr(user_update, 'dict'):
+            update_data = user_update.dict(exclude_unset=True)
+        else:
+            update_data = user_update
+
+        for field, value in update_data.items():
+            # Only set attributes that exist on the User model
+            if hasattr(user, field):
+                setattr(user, field, value)
+        
+        # [Fix] Update Teacher model if school_code is present
+        if 'school_code' in update_data:
+            teacher = self.db.query(Teacher).filter(Teacher.user_id == user.id).first()
+            if teacher:
+                teacher.school_code = update_data['school_code']
+                # If we have school_id logic, we might need to reset it or handle it here
+                # For now, just updating code is enough for the flows
         
         self.db.commit()
         self.db.refresh(user)
@@ -165,6 +182,7 @@ class AuthService:
                 user_id=user.id,
                 teacher_number=generated_teacher_number,
                 school_id=None,
+                school_code=teacher_data.school_code, # Added school_code mapping
                 position=teacher_data.position,
                 hire_date=teacher_data.hire_date,  # Optional이므로 None이 될 수 있음
                 is_homeroom_teacher=teacher_data.is_homeroom_teacher,

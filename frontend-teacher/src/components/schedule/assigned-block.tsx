@@ -27,7 +27,7 @@ export default function AssignedBlock({ block, hasConflict }: AssignedBlockProps
     // Fallback if subject missing (e.g. 401 error or sync delay)
     const displaySubject = subject || {
         id: 'unknown',
-        name: '과목정보없음',
+        sbjt_nm: '과목정보없음',
         color: 'bg-gray-200 border-gray-300',
         category: 'unknown'
     };
@@ -49,7 +49,7 @@ export default function AssignedBlock({ block, hasConflict }: AssignedBlockProps
         >
             {/* Subject Name (Title) */}
             <span className="font-bold text-gray-900 truncate">
-                {displaySubject.name}
+                {displaySubject.sbjt_nm}
             </span>
 
             {/* Teacher Name (Subtitle) */}

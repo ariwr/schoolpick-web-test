@@ -3,7 +3,7 @@ export type Period = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export interface Subject {
     id: string;
-    name: string;
+    sbjt_nm: string; // Renamed from name
     category: "국어" | "수학" | "영어" | "탐구" | "체육예술" | "생활교양" | "전문교과" | "창체";
     requiredHours: number; // 주당 권장 시수
     color: string;
@@ -87,7 +87,9 @@ export interface TimeOffSlot {
 // 학교 기본 정보
 // 학교 기본 정보
 export interface SchoolBasicInfo {
-    schoolName: string; // 학교명
+    schul_nm: string; // Renamed from schoolName
+    sd_schul_code?: string; // Standard Code
+    sido_code?: string;
     totalGrades: number; // 전체 학년 수
     periodsPerDay: number; // 일일 교시 수
     daysPerWeek: number; // 주당 수업 일수
@@ -114,7 +116,7 @@ export interface DepartmentInfo {
 // 과목 정보 (Step 3에서 입력)
 export interface SubjectInfo {
     id: string;
-    name: string; // "국어Ⅰ", "수학Ⅰ"
+    sbjt_nm: string; // Renamed from name
     category: string; // 교과군 (DepartmentInfo.category와 매칭)
     gradeCredits: {
         grade: number;

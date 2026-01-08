@@ -6,11 +6,11 @@ import { useScheduleStore } from "@/store/schedule-store";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ChevronLeftIcon, ChevronRightIcon, FunnelIcon, Bars3Icon, Cog6ToothIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
 import TimetableCell from "./timetable-cell";
 import ResourceDashboard from "./ResourceDashboard";
 import UnassignedCardsList from "./UnassignedCardsList";
 import { AutoAssignButton } from "./AutoAssignButton";
-import { MOCK_TEACHERS } from "@/data/mock-data";
 
 // Mock Data for visualization
 const MOCK_CLASSES = [
@@ -19,7 +19,6 @@ const MOCK_CLASSES = [
     { grade: 3, classNum: 1 }, { grade: 3, classNum: 2 }, { grade: 3, classNum: 3 },
 ];
 
-// Note: MOCK_TEACHERS imported from @/data/mock-data
 
 const PERIODS: Period[] = [1, 2, 3, 4, 5, 6, 7];
 const DAYS: DayOfWeek[] = ["MON", "TUE", "WED", "THU", "FRI"];
@@ -186,16 +185,18 @@ export default function MainTimetable() {
                         <h2 className="text-lg font-bold text-gray-800">전체 시간표 관리</h2>
 
                         {/* 설정 수정 버튼 */}
-                        <Button
-                            variant="default"
-                            size="sm"
-                            onClick={() => window.location.href = '/schedule-creation/setup?mode=edit'}
-                            title="학교 데이터 수정"
-                            className="bg-godding-primary hover:bg-godding-primary-dark text-white gap-2 font-bold px-4 shadow-sm"
-                        >
-                            <Cog6ToothIcon className="w-4 h-4" />
-                            학교 데이터 수정
-                        </Button>
+                        {/* 설정 수정 버튼 */}
+                        <Link href="/schedule-creation/setup?mode=edit">
+                            <Button
+                                variant="default"
+                                size="sm"
+                                title="학교 데이터 수정"
+                                className="bg-godding-primary hover:bg-godding-primary-dark text-white gap-2 font-bold px-4 shadow-sm"
+                            >
+                                <Cog6ToothIcon className="w-4 h-4" />
+                                학교 데이터 수정
+                            </Button>
+                        </Link>
 
                         {/* View Mode Toggle */}
                         <div className="flex bg-gray-100 p-1 rounded-lg">
@@ -254,7 +255,7 @@ export default function MainTimetable() {
                     </div>
 
                     {/* Main Grid Area */}
-                    <div className="flex-1 overflow-auto bg-gray-50/50 p-4 relative">
+                    <div className="flex-1 overflow-auto bg-gray-50/50 p-0 relative">
                         <div className="bg-white rounded-lg shadow border border-gray-200 min-w-[1000px]">
                             {/* Grid Header (Periods) */}
                             <div className="sticky top-0 z-20 grid grid-cols-[120px_repeat(7,1fr)] border-b border-gray-200 bg-gray-50 shadow-sm">

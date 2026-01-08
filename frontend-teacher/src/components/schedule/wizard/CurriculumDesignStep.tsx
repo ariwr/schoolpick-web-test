@@ -24,7 +24,7 @@ export function CurriculumDesignStep() {
 
         const newSubject: SubjectInfo = {
             id: `subject-${Date.now()}`,
-            name: newSubjectName.trim(),
+            sbjt_nm: newSubjectName.trim(), // Renamed
             category: newSubjectCategory,
             gradeCredits: grades.map(({ grade }) => ({ grade, credits: 0 })),
             slicingOption: undefined,
@@ -141,7 +141,7 @@ export function CurriculumDesignStep() {
                                 <TableBody>
                                     {subjects.map((subject) => (
                                         <TableRow key={subject.id}>
-                                            <TableCell className="font-medium">{subject.name}</TableCell>
+                                            <TableCell className="font-medium">{subject.sbjt_nm}</TableCell>
                                             <TableCell>{subject.category}</TableCell>
                                             {grades.map(({ grade }) => {
                                                 const gc = subject.gradeCredits.find(g => g.grade === grade);

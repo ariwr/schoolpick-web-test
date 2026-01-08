@@ -24,7 +24,7 @@ export default function SubjectCard({ subject, isOverlay }: SubjectCardProps) {
                     "border-indigo-500 opacity-90 z-50 text-center font-bold"
                 )}
             >
-                {subject.name}
+                {subject.sbjt_nm}
             </div>
         );
     }
@@ -41,7 +41,7 @@ export default function SubjectCard({ subject, isOverlay }: SubjectCardProps) {
                 "flex justify-between items-center"
             )}
         >
-            <span className="font-semibold text-gray-800">{subject.name}</span>
+            <span className="font-semibold text-gray-800">{subject.sbjt_nm}</span>
             <span className="text-xs text-gray-600 bg-white/50 px-2 py-1 rounded-full">
                 {subject.requiredHours}시간
             </span>

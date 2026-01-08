@@ -12,7 +12,9 @@ interface User {
         name: string
         address: string
         schul_knd_code: string
+        atpt_ofcdc_sc_code?: string // Added missing field
     }
+    has_school_config: boolean
 }
 
 interface AuthState {

@@ -53,7 +53,8 @@ async def get_current_user(
         updated_at=user.updated_at,
         teacher_id=str(teacher_record.id) if teacher_record else None,
         department=str(teacher_record.department_id) if teacher_record and teacher_record.department_id else None,
-        school_info=school_info_data # Populated
+        school_info=school_info_data, # Populated
+        has_school_config=bool(user.school_config)
     )
 
 @router.put("/me", response_model=UserResponse)
@@ -90,6 +91,20 @@ async def update_current_user(
     # 2. Update School Info (if provided)
     from sqlalchemy.orm import joinedload # Import joinedload
     if user_update.school_code:
+        # [Fix] Ensure School Cache Exists before FK assignment
+        from app.models.school_cache import SchoolCache
+        school_cache = db.query(SchoolCache).filter(SchoolCache.standard_code == user_update.school_code).first()
+        if not school_cache:
+             # Create cache entry if missing
+             school_name = user_update.school_name if user_update.school_name else "알 수 없는 학교"
+             new_cache = SchoolCache(
+                 standard_code=user_update.school_code,
+                 name=school_name,
+                 schul_knd_code="04" # Default High School
+             )
+             db.add(new_cache)
+             db.commit() # Save to DB to satisfy FK constraint
+
         # Update User's Teacher Record
         from app.models.existing_db import Teacher
         teacher = db.query(Teacher).filter(Teacher.user_id == user.id).first()
@@ -116,7 +131,7 @@ async def update_current_user(
             db.commit()
             db.refresh(teacher) # Refresh to get school_info relationship loaded? 
 
-    updated_user = auth_service.update_user(user.id, user_update) # This returns user object
+    updated_user = auth_service.update_user(user.id, update_data) # This returns user object
     
     if not updated_user:
         raise HTTPException(
@@ -145,5 +160,6 @@ async def update_current_user(
         updated_at=updated_user_full.updated_at,
         teacher_id=str(teacher_record.id) if teacher_record else None,
         department=None,
-        school_info=teacher_record.school_info if teacher_record else None
+        school_info=teacher_record.school_info if teacher_record else None,
+        has_school_config=bool(updated_user_full.school_config)
     )

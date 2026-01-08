@@ -15,6 +15,27 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
+# 학교 코드 접두사 → 시도코드 매핑 (sido_sggCode.csv 기반)
+SCHOOL_PREFIX_TO_SIDO = {
+    'B': '11',  # 서울특별시
+    'C': '41',  # 경기도
+    'D': '26',  # 부산광역시
+    'E': '27',  # 대구광역시
+    'F': '28',  # 인천광역시
+    'G': '29',  # 광주광역시
+    'H': '30',  # 대전광역시
+    'S': '31',  # 울산광역시
+    'P': '36',  # 세종특별자치시
+    'I': '51',  # 강원특별자치도
+    'J': '43',  # 충청북도
+    'K': '44',  # 충청남도
+    'L': '52',  # 전북특별자치도
+    'M': '46',  # 전라남도
+    'N': '47',  # 경상북도
+    'O': '48',  # 경상남도
+    'Q': '50',  # 제주특별자치도
+}
+
 class SchoolApiService:
     BASE_URL = "https://www.schoolinfo.go.kr/openApi.do"
     
@@ -201,6 +222,13 @@ class SchoolApiService:
             }
             if school_code:
                 params["SD_SCHUL_CODE"] = school_code
+                # 2026-01-01 이후 필수: 시/도 코드 매핑
+                # 학교 코드 접두사로 실제 행정구역 시도코드 찾기
+                # 예: S070000106 -> S -> 31 (울산광역시)
+                if len(school_code) >= 1:
+                    prefix = school_code[0]
+                    if prefix in SCHOOL_PREFIX_TO_SIDO:
+                        params["sidoCode"] = SCHOOL_PREFIX_TO_SIDO[prefix]
             if school_name:
                 params["schulNm"] = school_name
             
@@ -227,6 +255,11 @@ class SchoolApiService:
             }
             if school_code:
                 params["SD_SCHUL_CODE"] = school_code
+                # 2026-01-01 이후 필수: 시/도 코드 매핑
+                if len(school_code) >= 1:
+                    prefix = school_code[0]
+                    if prefix in SCHOOL_PREFIX_TO_SIDO:
+                        params["sidoCode"] = SCHOOL_PREFIX_TO_SIDO[prefix]
             if school_name:
                 params["schulNm"] = school_name
             return await self.fetch_school_data(api_type="08", params=params)

@@ -23,7 +23,7 @@ export default function UnassignedCardItem({ card, isOverlay }: UnassignedCardIt
 
     // Fallback if subject not found (e.g. API error or sync delay)
     const displaySubject = subject || {
-        name: "과목 정보 없음",
+        sbjt_nm: "과목 정보 없음",
         color: "bg-gray-100 border-gray-200 text-gray-400",
         category: "기타"
     };
@@ -54,7 +54,7 @@ export default function UnassignedCardItem({ card, isOverlay }: UnassignedCardIt
                         </span>
                     </div>
                     <div className="font-bold text-sm text-gray-900 truncate">
-                        {displaySubject.name}
+                        {displaySubject.sbjt_nm}
                     </div>
                     {card.slicingOption && (
                         <div className="mt-1">

@@ -24,6 +24,10 @@ export default function ScheduleCreationPage() {
                     </div>
                 </div>
                 <div className="flex gap-2">
+                    <Link href="/schedule-creation/setup?mode=new">
+                        <Button variant="ghost" className="text-red-500 hover:text-red-600 hover:bg-red-50">새로 만들기</Button>
+                    </Link>
+
                     <Button variant="outline">저장하기</Button>
                     <Button>게시하기</Button>
                 </div>

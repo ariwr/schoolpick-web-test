@@ -33,6 +33,18 @@ export default function TokenValidator() {
         return
       }
 
+      // [FIX] 특정 테스트 계정 자동 로그아웃 (사용자 요청)
+      try {
+        const user = JSON.parse(userInfo)
+        const testNames = ['Test User 4', 'Test4', '테스트4', 'Test User4']
+        if (testNames.includes(user.name) || testNames.includes(user.username)) {
+          console.log('[Dev Fix] 테스트 계정 자동 로그아웃:', user.name)
+          await logout()
+          window.dispatchEvent(new Event('authStateChange'))
+          return
+        }
+      } catch (e) { }
+
       // 개발 환경에서 토큰 초기화 옵션 (선택사항)
       const isDevelopment = process.env.NODE_ENV === 'development'
       const hasLoggedIn = sessionStorage.getItem('has_logged_in') === 'true'

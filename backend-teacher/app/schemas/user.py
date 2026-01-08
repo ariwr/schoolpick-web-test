@@ -20,6 +20,7 @@ class UserUpdate(BaseModel):
     department: Optional[str] = None
     phone: Optional[str] = None
     school_code: Optional[str] = None # Update School
+    school_name: Optional[str] = None # For creating cache entry if needed
 
 class UserResponse(UserBase):
     id: int
@@ -28,6 +29,7 @@ class UserResponse(UserBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
     school_info: Optional[SchoolInfoResponse] = None # School Info
+    has_school_config: bool = False # Wizard Step 1 Done?
     
     class Config:
         from_attributes = True

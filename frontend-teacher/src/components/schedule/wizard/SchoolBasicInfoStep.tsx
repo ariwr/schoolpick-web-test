@@ -13,7 +13,7 @@ import { toast } from "sonner";
 export function SchoolBasicInfoStep() {
     const { schoolBasicInfo, setSchoolBasicInfo, nextStep } = useWizardStore();
 
-    const [schoolName, setSchoolName] = useState(schoolBasicInfo?.schoolName || "고딩픽 고등학교");
+    const [schoolName, setSchoolName] = useState(schoolBasicInfo?.schul_nm || "고딩픽 고등학교");
     const [grades, setGrades] = useState(schoolBasicInfo?.grades || [
         { grade: 1, classCount: 10 },
         { grade: 2, classCount: 10 },
@@ -32,12 +32,11 @@ export function SchoolBasicInfoStep() {
             const isDefault = grades.every(g => g.classCount === 10);
             if (user?.school_info?.standard_code && isDefault) {
                 try {
-                    const { data } = await apiClient.get(`/api/school-search/details/${user.school_info.standard_code}`, {
-                        params: {
-                            school_name: user.school_info.name,
-                            school_kind_code: user.school_info.schul_knd_code
-                        }
+                    const params = new URLSearchParams({
+                        school_name: user.school_info.name,
+                        school_kind_code: user.school_info.schul_knd_code
                     });
+                    const data: any = await apiClient.get(`/api/school-search/details/${user.school_info.standard_code}?${params.toString()}`);
 
                     // Parse Student Count to get Class Counts
                     if (data?.student_count?.length > 0) {
@@ -68,7 +67,9 @@ export function SchoolBasicInfoStep() {
 
     const handleNext = () => {
         setSchoolBasicInfo({
-            schoolName,
+            schul_nm: schoolName, // Renamed key
+            sd_schul_code: user?.school_info?.standard_code, // Capture standard code if available
+            sido_code: user?.school_info?.atpt_ofcdc_sc_code, // Capture sido code if available
             totalGrades: grades.length,
             periodsPerDay,
             daysPerWeek,
@@ -87,60 +88,16 @@ export function SchoolBasicInfoStep() {
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-2xl font-bold">Step 1: 학교 기본 정보</h2>
-                <p className="text-gray-500 mt-1">학년별 반 수와 특별실 정보를 입력해주세요.</p>
+                <h2 className="text-2xl font-bold">Step 1: 학급 및 특별실 설정</h2>
+                <p className="text-gray-500 mt-1">
+                    <span className="font-semibold text-primary">{user?.school_info?.name || schoolName}</span>의 학년별 반 수와 특별실을 설정합니다.
+                </p>
             </div>
-
-            {/* <Card>
-                <CardHeader>
-                    <CardTitle>기본 설정</CardTitle>
-                    <CardDescription>학교 이름 및 시간표 기본 설정을 입력하세요</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label>학교 이름</Label>
-                            <Input 
-                                value={schoolName} 
-                                onChange={(e) => setSchoolName(e.target.value)} 
-                                placeholder="예: 고딩픽 고등학교"
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>하루 교시 수</Label>
-                            <Input 
-                                type="number" 
-                                value={periodsPerDay} 
-                                onChange={(e) => setPeriodsPerDay(parseInt(e.target.value) || 7)} 
-                                min={4} max={12}
-                            />
-                        </div>
-                         <div className="space-y-2">
-                            <Label>주당 수업 일수</Label>
-                            <Input 
-                                type="number" 
-                                value={daysPerWeek} 
-                                onChange={(e) => setDaysPerWeek(parseInt(e.target.value) || 5)} 
-                                min={1} max={7}
-                            />
-                        </div>
-                         <div className="space-y-2">
-                            <Label>점심 시간 (교시 후)</Label>
-                            <Input 
-                                type="number" 
-                                value={lunchPeriod} 
-                                onChange={(e) => setLunchPeriod(parseInt(e.target.value) || 4)} 
-                                min={1} max={periodsPerDay}
-                            />
-                        </div>
-                    </div>
-                </CardContent>
-            </Card> */}
 
             <Card>
                 <CardHeader>
-                    <CardTitle>학년별 반 수</CardTitle>
-                    <CardDescription>각 학년의 반 개수를 입력하세요</CardDescription>
+                    <CardTitle>학년별 반 수 확인</CardTitle>
+                    <CardDescription>알리미 데이터 기반으로 자동 설정된 반 개수입니다. 필요 시 수정하세요.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     {grades.map(({ grade, classCount }) => (

@@ -29,7 +29,7 @@ interface School {
 }
 
 interface SchoolSearchComboboxProps {
-    onSelect: (code: string) => void
+    onSelect: (code: string, name: string) => void
 }
 
 export function SchoolSearchCombobox({ onSelect }: SchoolSearchComboboxProps) {
@@ -89,7 +89,7 @@ export function SchoolSearchCombobox({ onSelect }: SchoolSearchComboboxProps) {
                             key={school.standard_code}
                             value={school.name}
                             onSelect={() => {
-                                onSelect(school.standard_code)
+                                onSelect(school.standard_code, school.name)
                             }}
                         >
                             <Check
